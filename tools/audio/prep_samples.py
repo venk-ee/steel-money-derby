@@ -19,6 +19,13 @@ JOBS = [
     ("thud-66964-evisneffo-door-slam-hq.mp3", 0.20, 1.02, "thud-01.mp3"),
     ("thud-440261-adriann-door-slam-no-reverb-hq.mp3", 0.12, 0.97, "thud-02.mp3"),
     ("glass-203377-crogers-glass-shattering-05-hq.mp3", 0.0, 0.87, "glass-01.mp3"),
+    ("side-340539-car-door-hit-hq.mp3", 0.0, 0.48, "side-01.mp3"),
+    ("side-767041-metal-door-impacted-swings-open-hq.mp3", 0.0, 0.55, "side-02.mp3"),
+    ("scrape-641048-metallic-scrape-2-hq.mp3", 0.15, 1.25, "scrape-01.mp3"),
+    ("scrape-385939-metal-rail-scrape-hq.mp3", 0.8, 2.0, "scrape-02.mp3"),
+    ("frontcrash-346301-car-crash-ms-hq.mp3", 3.35, 4.65, "crash-03.mp3"),
+    ("thud-640204-heavy-metal-thud-on-ground-hq.mp3", 0.0, 0.78, "deep-01.mp3"),
+    ("thud-697751-metal-resonant-deep-thud-hq.mp3", 0.0, 0.9, "deep-02.mp3"),
 ]
 
 

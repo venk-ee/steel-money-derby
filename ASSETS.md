@@ -462,6 +462,13 @@ are produced by `tools/audio/prep_samples.py` (ffmpeg trim + loudnorm to
 | 10d | "Door Slam.wav" — evisneffo | https://freesound.org/people/evisneffo/sounds/66964/ | `public/assets/web/audio/thud-66964-evisneffo-door-slam-hq.mp3` (from 0.20 s) | CC0 1.0 | `public/assets/audio/thud-01.mp3` (13,418 B, `24b10089…eebd`) |
 | 10e | "Door Slam - No Reverb.wav" — adriann | https://freesound.org/people/adriann/sounds/440261/ | `public/assets/web/audio/thud-440261-adriann-door-slam-no-reverb-hq.mp3` (0.12–0.97 s) | CC0 1.0 | `public/assets/audio/thud-02.mp3` (14,672 B, `a2b185b8…1649`) |
 | 10f | "glass-shattering_05.ogg" — C_Rogers | https://freesound.org/people/C_Rogers/sounds/203377/ | `public/assets/web/audio/glass-203377-crogers-glass-shattering-05-hq.mp3` (untrimmed) | CC0 1.0 | `public/assets/audio/glass-01.mp3` (14,254 B, `bd1801f3…061f`) |
+| 10g | "Car_Door_Hit.wav" — mickyman5000 | https://freesound.org/people/mickyman5000/sounds/340539/ | `public/assets/web/audio/side-340539-car-door-hit-hq.mp3` (full, 0.48 s) | CC0 1.0 | `public/assets/audio/side-01.mp3` (7,985 B, `f683c481…767f0`) |
+| 10h | "Metal door impacted swings open" — DeqstersLab | https://freesound.org/people/DeqstersLab/sounds/767041/ | `public/assets/web/audio/side-767041-metal-door-impacted-swings-open-hq.mp3` (0–0.55 s) | CC0 1.0 | `public/assets/audio/side-02.mp3` (10,075 B, `224b203f…97297`) |
+| 10i | "Metallic scrape 2" — magnuswaker | https://freesound.org/people/magnuswaker/sounds/641048/ | `public/assets/web/audio/scrape-641048-metallic-scrape-2-hq.mp3` (0.15–1.25 s) | CC0 1.0 | `public/assets/audio/scrape-01.mp3` (18,852 B, `77ae5560…0b92f`) |
+| 10j | "Metal rail scrape" — Pól | https://freesound.org/people/P%C3%B3l/sounds/385939/ | `public/assets/web/audio/scrape-385939-metal-rail-scrape-hq.mp3` (0.8–2.0 s) | CC0 1.0 | `public/assets/audio/scrape-02.mp3` (20,106 B, `9dbb9617…2f5f3`) |
+| 10k | "Car Crash_M-S.wav" — PauliusI | https://freesound.org/people/PauliusI/sounds/346301/ | `public/assets/web/audio/frontcrash-346301-car-crash-ms-hq.mp3` (3.35–4.65 s) | CC0 1.0 | `public/assets/audio/crash-03.mp3` (21,777 B, `d26c6200…3e61a`) |
+| 10l | "Heavy metal thud on ground" — 7of9Designs | https://freesound.org/people/7of9Designs/sounds/640204/ | `public/assets/web/audio/thud-640204-heavy-metal-thud-on-ground-hq.mp3` (full, 0.78 s) | CC0 1.0 | `public/assets/audio/deep-01.mp3` (13,000 B, `5d2b7ac0…ee594`) |
+| 10m | "Metal resonant deep thud" — SoundDesignForYou | https://freesound.org/people/SoundDesignForYou/sounds/697751/ | `public/assets/web/audio/thud-697751-metal-resonant-deep-thud-hq.mp3` (0–0.9 s) | CC0 1.0 | `public/assets/audio/deep-02.mp3` (15,508 B, `d836436a…4207f`) |
 
 Direct files (Freesound HQ previews of the same CC0 works; originals need a
 free Freesound login, previews do not):
@@ -481,4 +488,11 @@ Optional courtesy (CC0 — not required):
 "Door Slam.wav" by evisneffo, https://freesound.org/people/evisneffo/sounds/66964/ (CC0)
 "Door Slam - No Reverb.wav" by adriann, https://freesound.org/people/adriann/sounds/440261/ (CC0)
 "glass-shattering_05.ogg" by C_Rogers, https://freesound.org/people/C_Rogers/sounds/203377/ (CC0)
+"Car_Door_Hit.wav" by mickyman5000, https://freesound.org/people/mickyman5000/sounds/340539/ (CC0)
+"Metal door impacted swings open" by DeqstersLab, https://freesound.org/people/DeqstersLab/sounds/767041/ (CC0)
+"Metallic scrape 2" by magnuswaker, https://freesound.org/people/magnuswaker/sounds/641048/ (CC0)
+"Metal rail scrape" by Pól, https://freesound.org/people/P%C3%B3l/sounds/385939/ (CC0)
+"Car Crash_M-S.wav" by PauliusI, https://freesound.org/people/PauliusI/sounds/346301/ (CC0)
+"Heavy metal thud on ground" by 7of9Designs, https://freesound.org/people/7of9Designs/sounds/640204/ (CC0)
+"Metal resonant deep thud" by SoundDesignForYou, https://freesound.org/people/SoundDesignForYou/sounds/697751/ (CC0)
 ```
