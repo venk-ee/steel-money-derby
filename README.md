@@ -41,6 +41,7 @@ in `src/core/types.ts`); three@0.160.0 and cannon-es@0.20.0 come from npm
 | H | Horn in countdown/racing; Hide/Show garage UI in the garage |
 | M | Mute / unmute |
 | Esc | Close Help if open; otherwise back to garage from countdown/racing (no-op in garage) |
+| Gamepad | Left stick steer, RT throttle, LT brake/reverse, LB handbrake, RB boost, Y camera, X horn |
 
 Touch devices (`pointer:coarse`) get on-screen buttons (`#touchUI` in
 `index.html`, bound to the same key state in `src/game/input.ts`): ◀ ▶ steer,
@@ -55,10 +56,45 @@ Append a flag to the dev-server URL — presence is enough, and flags combine
   pixel ratio 1, shadows disabled, the PMREM studio environment skipped, and
   the post-processing stack bypassed (direct render)
   (`src/three/renderer.ts`, `src/three/postprocessing.ts`, wired in `src/main.ts`).
-- `?debug` — exposes `window.__steelMoney = { S, startDerby, exitToGarage }`
+- `?debug` — exposes `window.__steelMoney = { S, startDerby, exitToGarage, ... }`
   (`src/main.ts`) for the browser console, e.g. inspect
   `__steelMoney.S.mode` / `.cars` / `.playerCar`, or jump straight in and out
-  with `__steelMoney.startDerby()` / `__steelMoney.exitToGarage()`.
+  with `__steelMoney.startDerby()` / `__steelMoney.exitToGarage()`. It is also
+  the AI-agent sandbox (all of it `?debug`-only; human play is unchanged):
+  - `snapshot()` — plain JSON-safe observation (numbers rounded to 3dp):
+    `{mode, raceTime, raceTimer, opponents, timeScale, carsAlive,
+    nearestOpponent:{id,relPos:[x,z],dist,closingSpeed}|null, centerDist,
+    headingToCenter, player:{id,alive,pos,vel,fwdSpeed,speedMph,heading,damage,
+    engineCond,tires,boost,points,kos,aliveCount}|null,
+    cars:[{id,isPlayer,alive,pos,vel,damage,points,kos,name}]}`.
+    Diff successive snapshots for e.g. damage dealt (no per-car dealt counter).
+  - `setInput(action|null)` — action space `{throttle:-1..1, steer:-1..1,
+    brake, handbrake, boosting}` (`Partial`, defined fields replace device
+    input; `null` clears back to keyboard/gamepad/touch).
+  - `teleportPlayer(x, z, yaw?)` — move the player car (velocity zeroed).
+  - `setTimeScale(x)` — clamp 0.1..8 (default 1); scales countdown/racing
+    simulation and physics stepping; shown as `snapshot().timeScale`.
+  - `reseed(n)` / `?seed=<int>` — mulberry32 `Math.random` stream (installed
+    in `src/core/utils.ts` at startup for `?seed=`). `resetEpisode(seed?)` =
+    reseed (if given) + clear input override + `exitToGarage()` + `startDerby()`.
+    Honest note: cannon physics given the same dt + inputs is deterministic,
+    but rendering/headless frame timing is not — episodes are reproducible
+    modulo frame timing (and any RNG consumed by frame-timed effects).
+
+  Typical RL loop:
+
+  ```js
+  const sm = window.__steelMoney;
+  sm.resetEpisode(7);            // reseed + garage -> derby (countdown runs)
+  sm.setTimeScale(4);
+  while (sm.S.mode !== 'racing') await new Promise(r => setTimeout(r, 50));
+  for (;;) {
+    const obs = sm.snapshot();
+    if (obs.mode !== 'racing') break;
+    sm.setInput({ throttle: 1, steer: 0 });   // <-- agent action here
+    await new Promise(r => setTimeout(r, 250 / sm.snapshot().timeScale));
+  }
+  ```
 
 ## Architecture (FAANG-style SRP + KISS)
 
