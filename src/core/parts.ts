@@ -44,5 +44,5 @@ export const ACCENTS: string[] = ['#f97316','#facc15','#111827','#f8fafc','#dc26
 export const AI_NAMES: string[] = ['MAD MAXINE','BIG RED','DUSTER DAVE','GRANNY APRIL','TRAVIS','SISTER WRECK','OL\u2019 YELLER','THE UNDERTAKER','COPPERHEAD','WRECKIN\u2019 RALPH','MUDDY MULE','T-BONE TONY'];
 export const AI_PERSONALITIES: Personality[] = ['aggressor','hunter','bully','survivor'];
 
-export const ARENA: { hw: number; hd: number } = { hw:42, hd:29 };
-export const RAMP: { pos: number[]; angle: number; half: number[] } = { pos:[31,1.05,0], angle:.34, half:[3.6,.12,2.7] };
+export const ARENA: { hw: number; hd: number } = { hw:50, hd:35 };
+export const RAMP: { pos: number[]; angle: number; half: number[] } = { pos:[39,1.05,0], angle:.34, half:[3.6,.12,2.7] };

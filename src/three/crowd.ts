@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { ARENA } from '../core/parts';
 // 3D crowd: Blender chunk (tools/blender/make_crowd.py) cloned onto the grandstand and trackside,
 // with a whole-chunk bob plus per-figure vertex-shader bob/sway. Chunk origin sits on the front tier
 // top in stand-local coords: row feet at y = 1.15 / 2.2 / 3.25 / 4.3, z = 0 / -2.1 / -4.2 / -6.3.
@@ -140,7 +141,7 @@ function placeBakedFans(parent: THREE.Object3D) {
         };
         mesh.material = Array.isArray(mesh.material) ? mesh.material.map(swap) : swap(mesh.material);
       });
-      fan.position.set(-24 + i * 4, 0, 34.5);
+      fan.position.set(-24 + i * 4, 0, ARENA.hd+5.5);
       fan.rotation.y = Math.PI + (((i * 7) % 5) - 2) * .1; // file faces +Z; trackside faces -Z into arena, ±.2 jitter by index
       parent.add(fan);
     }
@@ -162,12 +163,12 @@ export function initCrowd(parent: THREE.Object3D) {
 export function initTracksideCrowd(parent: THREE.Object3D) {
   if (tracksideStarted || !parent) return;
   tracksideStarted = true;
-  // South fence (z ~ 33.5): row 0 sits just behind it at z=34.5, feet on the
+  // South fence (z ~ hd+4.5): row 0 sits just behind it at z=hd+5.5, feet on the
   // outer ground. Rotating PI turns the chunk to face -Z into the arena and
   // sends its rows ascending toward +Z — away from the track — as intended.
   placeBakedFans(parent); // independent loader: baked fans land even if the chunk fails
   loadChunkScene().then(src => {
-    placeChunks(src, parent, [-24, 0, 24].map(x => ({ x, y: 0, z: 34.5, ry: Math.PI })));
+    placeChunks(src, parent, [-24, 0, 24].map(x => ({ x, y: 0, z: ARENA.hd+5.5, ry: Math.PI })));
   }, () => { /* silent fallback: no trackside crowd */ });
 }
 

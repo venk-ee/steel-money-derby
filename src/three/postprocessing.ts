@@ -19,7 +19,7 @@ const GradeShader = {
   uniforms: {
     tDiffuse: { value: null },
     uTime: { value: 0 },
-    uGrain: { value: 0.035 },
+    uGrain: { value: 0.018 }, // halved: grain stays, but per-frame shimmer/flicker reads calmer
     uVignette: { value: 0.38 },
   },
   vertexShader: /* glsl */`
