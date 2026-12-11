@@ -4,7 +4,7 @@ import type { GameState } from './types';
 export const S: GameState = {
   save,
   cfg: save.cfg,
-  mode: 'garage', // garage | countdown | racing | finished
+  mode: 'garage',
   debug: typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug'),
   opponents: save.opponents || 8,
   cars: [], playerCar: null,

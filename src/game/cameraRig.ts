@@ -5,7 +5,6 @@ import { S } from '../core/state';
 import { ARENA } from '../core/parts';
 import type { Car } from '../core/types';
 
-// Camera behaviour: garage orbit, chase cam, hood cam, shake, and FOV kick.
 export interface CameraRig {
   controls: OrbitControls;
   garageView: () => void;

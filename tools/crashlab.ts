@@ -1,5 +1,3 @@
-// Headless checks for src/physics/impactMath.ts: `npm run crashlab`.
-// No game imports — the math module is intentionally dependency-free.
 import { pointVelocity, worldToBody, boxInertia, kineticEnergy, predictNormalImpulse } from '../src/physics/impactMath';
 
 let failures = 0;

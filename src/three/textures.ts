@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { seededRand } from '../core/utils';
-// Procedural canvas textures.
 export function canvasTex(w: number,h: number,draw: (g: CanvasRenderingContext2D,w: number,h: number) => void,rx = 1,ry = 1){
   const cv=document.createElement('canvas'); cv.width=w; cv.height=h;
   draw(cv.getContext('2d')!,w,h);

@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-// Tiny helpers: math, DOM lookup, and a seeded RNG.
 //
 // Seeded episodes: if the URL has ?seed=<int>, replace Math.random with a
 // mulberry32 stream at module init (this module is imported before the

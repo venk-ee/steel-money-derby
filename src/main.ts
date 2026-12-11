@@ -21,7 +21,6 @@ import { initRace, startDerby, exitToGarage, updateCountdown, checkEndConditions
 import { populateOptions, refreshSelections, buildStatBars, updateStatsPanel, wireGarageUI, bindBuilderTabs, bindRandomBuild, bindPanelToggle } from './ui/builder';
 import { updateHUD, drawMinimap, tickDamageFlash, toast } from './ui/hud';
 import { ensureAudio, setSound, playHorn, updateEngineSound, updateSkid, getAudioDebugState } from './audio/audioEngine';
-// Entry point: creates the renderer/camera, wires UI/input/race hooks, and runs the frame loop.
 
 const { renderer, camera } = createRendererAndCamera();
 const rig = createCameraRig(camera, renderer.domElement);
@@ -212,7 +211,7 @@ function animate() {
     for (let i = 0; i < cars.length; i++) if (cars[i] !== player) updateAI(cars[i], dt);
 
     S.world.step(1 / 60, S.mode === 'finished' ? dt * 0.32 : dt, Math.max(3, Math.ceil(3 * timeScale)));
-    flushCollisionCapture(); // ?debug-only: log measured-vs-predicted Δv (collisionCapture)
+    flushCollisionCapture();
 
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];

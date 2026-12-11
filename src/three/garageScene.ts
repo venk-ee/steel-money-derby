@@ -6,7 +6,6 @@ import { concreteTex, corrugatedTex, rollupTex, neonTex, posterTex, softCircleTe
 import { buildCarMesh } from './carMesh';
 import { applyStudioEnvironment } from './renderer';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-// Garage environment and the player's showcase car on the turntable.
 export const garageScene = new THREE.Scene();
 garageScene.background = new THREE.Color(0x0a0e18);
 garageScene.fog = new THREE.Fog(0x0a0e18, 26, 70);
@@ -54,9 +53,9 @@ export function buildGarage(){
 
   const wallMat=new THREE.MeshStandardMaterial({map:corrugatedTex,roughness:.7,metalness:.35});
   const mkWall=(w: number,h: number,d: number,x: number,y: number,z: number,ry = 0)=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),wallMat); m.position.set(x,y,z); m.rotation.y=ry; m.receiveShadow=true; s.add(m); return m; };
-  mkWall(36,10,.4,0,5,-14);                       // back
-  mkWall(.4,10,34,-16,5,1); mkWall(.4,10,34,16,5,1); // sides
-  mkWall(12,10,.4,-12,5,16); mkWall(12,10,.4,12,5,16); mkWall(12,3.4,.4,0,8.3,16); // front + door gap
+  mkWall(36,10,.4,0,5,-14);
+  mkWall(.4,10,34,-16,5,1); mkWall(.4,10,34,16,5,1);
+  mkWall(12,10,.4,-12,5,16); mkWall(12,10,.4,12,5,16); mkWall(12,3.4,.4,0,8.3,16);
   const ceil=new THREE.Mesh(new THREE.PlaneGeometry(36,34),std(0x14181f,.95,.1));
   ceil.rotation.x=Math.PI/2; ceil.position.set(0,10,1); s.add(ceil);
   for(let i=-3;i<=3;i++) box(33,.35,.3,darkSteelMat,0,9.4,i*4+1,s);
@@ -89,13 +88,11 @@ export function buildGarage(){
   const ring=new THREE.Mesh(new THREE.TorusGeometry(3.42,.045,8,48),std(0xff8c1a,.4,.4,{emissive:0xff7a00,emissiveIntensity:.22})); // under bloom threshold: accent, not a portal
   ring.rotation.x=Math.PI/2; ring.position.y=.19; turntable.add(ring);
 
-  // car lift (back-left bay)
   const lift=new THREE.Group(); lift.position.set(-10.5,0,-8); lift.rotation.y=.25; s.add(lift);
   [-2.1,2.1].forEach(x=>box(.45,4.6,.6,std(0x2c4a66,.55,.45),x,2.3,0,lift));
   box(4.7,.4,.5,std(0x2c4a66,.55,.45),0,4.5,0,lift);
   [[-1.6,-.7],[1.6,-.7],[-1.6,.7],[1.6,.7]].forEach(([x,z])=>{ const a=box(1.4,.12,.18,darkSteelMat,x,.5,z,lift); a.rotation.y=(x<0?1:-1)*.5; });
 
-  // shelves with cans & boxes (right wall)
   const shelfG=new THREE.Group(); shelfG.position.set(14.6,0,2); shelfG.rotation.y=-Math.PI/2; s.add(shelfG);
   for(let i=0;i<4;i++) box(6,.09,.7,darkSteelMat,0,.6+i*1.05,0,shelfG);
   [-3,3].forEach(x=>box(.12,4.2,.7,darkSteelMat,x,2.1,0,shelfG));
@@ -107,13 +104,12 @@ export function buildGarage(){
     else { const can=new THREE.Mesh(new THREE.CylinderGeometry(.11,.11,.34,10),std(canCols[Math.floor(sr()*5)],.4,.6)); can.position.set(x,y+.14,0); can.castShadow=true; shelfG.add(can); }
   }
 
-  // tool cabinet + workbench (back-right)
   box(2.2,1.5,.9,std(0xb91c1c,.4,.5),9.5,.75,-12.6,s);
   for(let i=0;i<4;i++) box(1.9,.06,.95,steelMat,9.5,.35+i*.36,-12.6,s);
   box(3.6,.14,1.1,std(0x6b4a2a,.75,.15),5.2,.95,-13.1,s);
   [[-1.6,-.4],[1.6,-.4],[-1.6,.4],[1.6,.4]].forEach(([x,z])=>box(.12,.9,.12,darkSteelMat,5.2+x,.45,-13.1+z,s));
-  box(.8,.35,.5,darkSteelMat,4.4,1.2,-13.1,s); // vise-ish
-  box(.9,.6,.6,std(0x3a4552,.5,.7),6.3,1.35,-13.1,s); // engine block on bench
+  box(.8,.35,.5,darkSteelMat,4.4,1.2,-13.1,s);
+  box(.9,.6,.6,std(0x3a4552,.5,.7),6.3,1.35,-13.1,s);
   [-.22,.22].forEach(x=>box(.24,.2,.66,steelMat,6.3+x,1.72,-13.1,s));
 
   function tireStack(x: number,z: number,n: number){
@@ -138,7 +134,6 @@ export function buildGarage(){
     band.position.set(x,.42,z); s.add(band);
     box(.55,.05,.55,std(0xd1540f,.7,.05),x,.025,z,s);
   });
-  // spare parts pile: bumpers & hood leaning on wall
   const spareBumper=box(1.9,.28,.2,darkSteelMat,-14.8,.7,-2,s); spareBumper.rotation.z=.06;
   const spareHood=box(1.5,.08,1.3,std(0x7f1d1d,.45,.35),-14.7,1.1,-.2,s); spareHood.rotation.z=.5; spareHood.rotation.x=.15;
   box(1.1,.09,.5,std(0xdc2626,.5,.3),-4.2,.06,3.4,s).rotation.y=.6;
@@ -160,7 +155,6 @@ export function buildGarage(){
     garageRefs.lamps!.push(lg);
   });
 
-  // wall fan
   const fan=new THREE.Group(); fan.position.set(-15.7,6.4,10); fan.rotation.y=Math.PI/2; s.add(fan);
   const fr=new THREE.Mesh(new THREE.TorusGeometry(.85,.06,8,24),darkSteelMat); fan.add(fr);
   const blades=new THREE.Group(); fan.add(blades);
@@ -185,7 +179,7 @@ export function frameShowcase(camera?: THREE.PerspectiveCamera | null, controls?
   camera.position.copy(HERO_POS);
   if(heroControls) heroControls.target.copy(HERO_TARGET);
   camera.lookAt(HERO_TARGET);
-  camera.fov=62; camera.updateProjectionMatrix(); // reset any race FOV kick
+  camera.fov=62; camera.updateProjectionMatrix();
   heroFramed=true;
 }
 
@@ -202,7 +196,6 @@ export function refreshShowcase(camera?: THREE.PerspectiveCamera | null, control
   if(!heroFramed) frameShowcase(heroCamera, heroControls);
 }
 
-// 0.30 rad/s (~21 s/rev) turntable spin.
 export function rotateShowcase(dt: number){ if(turntable) turntable.rotation.y += dt*.30; }
 export function animateGarage(dt: number, elapsed: number){
   if(garageRefs.fan) garageRefs.fan.rotation.z += dt*10;

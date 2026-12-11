@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { V3 } from '../core/utils';
 import { softCircleTex } from './textures';
-// Shared materials and small mesh primitives.
 export const std = (color: THREE.ColorRepresentation,rough=.7,metal=.2,extra: THREE.MeshStandardMaterialParameters = {})=>new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal,...extra});
 export const steelMat = std(0x8a94a2,.35,.9), darkSteelMat = std(0x333c48,.5,.75), chromeMat = std(0xd3dbe4,.18,.95);
 [steelMat,darkSteelMat,chromeMat].forEach(m=>m.userData.shared=true);

@@ -1,5 +1,4 @@
 import type { BodyId, BodyPart, BumperPart, CageId, CagePart, DriveId, DrivePart, EngineId, EnginePart, FrontBumperId, Personality, RearBumperId, TireId, TirePart } from './types';
-// Static catalog data: parts, paints, AI names, and arena size.
 export const BODIES: Record<BodyId, BodyPart> = {
   muscle:{label:'Muscle Coupe',desc:'Short nose, big attitude. Hardnose hitter.',len:4.7,width:1.95,mass:1420,nose:9,handling:.82,cost:0,cabPos:.32,cabLen:.34,cabH:.50},
   sedan: {label:'70s Sedan',desc:'Land yacht. Heavy and stubborn.',len:5.05,width:2.0,mass:1750,nose:7,handling:.6,cost:0,cabPos:.1,cabLen:.4,cabH:.56},

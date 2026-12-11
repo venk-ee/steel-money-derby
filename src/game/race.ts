@@ -13,7 +13,6 @@ import { addFeed, updateHUD, drawMinimap } from '../ui/hud';
 import { ensureAudio, setSound, startEngineSound, stopEngineSound, startCrowd, stopCrowd, startSkid, stopSkid, playCheer } from '../audio/audioEngine';
 import type { CarConfig } from '../core/types';
 import type { CameraRig } from './cameraRig';
-// Race lifecycle: setup, countdown, finish, and return to garage.
 interface RaceDeps {
   rig?: CameraRig;
   resetInput?: () => void;

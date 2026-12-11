@@ -2,7 +2,6 @@ import * as CANNON from 'cannon-es';
 import { ARENA, RAMP } from '../core/parts';
 import { S } from '../core/state';
 import { initCollisionCapture } from './collisionCapture';
-// Builds the cannon-es world: ground, walls, ramp, and contact materials.
 export function createWorld(): void{
   const world=new CANNON.World();
   S.world=world;
@@ -15,7 +14,6 @@ export function createWorld(): void{
   const groundMaterial=new CANNON.Material('ground'); S.phys.ground=groundMaterial;
   const chassisMaterial=new CANNON.Material('chassis'); S.phys.chassis=chassisMaterial;
   const wallMaterial=new CANNON.Material('wall'); S.phys.wall=wallMaterial;
-  // Mud grips and absorbs: high friction, almost no bounce.
   world.addContactMaterial(new CANNON.ContactMaterial(groundMaterial,chassisMaterial,{friction:.9,restitution:.03,contactEquationStiffness:1e6}));
   // Low restitution: metal crumples, it does not ping-pong. Measured effective at .3/.4 settings was ~.35 car-car / ~.40 wall.
   // Wall set value needs headroom: at 11.9 m/s approach, set .18 rebound ~0, .30 -> e~.10, .40 -> e~.19 (solver dead-zone below ~.2).
@@ -43,7 +41,7 @@ export function createWorld(): void{
   ramp.position.set(RAMP.pos[0]!,RAMP.pos[1]!,RAMP.pos[2]!);
   ramp.quaternion.setFromAxisAngle(new CANNON.Vec3(0,0,1),RAMP.angle);
   world.addBody(ramp);
-  initCollisionCapture(); // Debug capture; no-op unless ?debug
+  initCollisionCapture();
 }
 
 export function yawForDir(dx:number,dz:number): number{ return Math.atan2(-dx,-dz); } // car front = -Z
