@@ -178,7 +178,8 @@
     .segBtn{padding:12px 4px}
     #startBtn{padding:16px 10px;font-size:17px}
     #repairBtn{padding:12px}
-    #garageHint,#quickRow{display:none}
+    /* #garageUI ancestor raises specificity so the later unconditional #quickRow{display:flex} cannot override this on mobile. */
+    #garageHint,#garageUI #quickRow{display:none}
     .optBtn{min-height:52px}
     .optBtn .nm{font-size:13px}
     #playerPanel{width:180px}
