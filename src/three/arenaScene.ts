@@ -10,7 +10,6 @@ import { buildCarMesh } from './carMesh';
 import { initParticles } from './particles';
 import { initCrowd, initTracksideCrowd } from './crowd';
 import { applyStudioEnvironment } from './renderer';
-// Arena environment visuals (mud ring, barriers, stands, lights). Physics bodies are built in physics/world.ts.
 export const arenaScene = new THREE.Scene();
 arenaScene.background = new THREE.Color(0x16233c);
 arenaScene.fog = new THREE.Fog(0x16233c, 95, 320);
@@ -40,20 +39,20 @@ export function buildArena(){
   outer.rotation.x=-Math.PI/2; outer.position.y=-.05; outer.receiveShadow=true; s.add(outer);
   const mud=new THREE.Mesh(new THREE.PlaneGeometry(ARENA.hw*2+18,ARENA.hd*2+18),
     new THREE.MeshStandardMaterial({map:mudTex,roughness:.87,metalness:.05,color:0xc9b295}));
-  mud.rotation.x=-Math.PI/2; mud.position.y=0; mud.receiveShadow=true; s.add(mud); // mud at y=0: base layer, lines/puddles float above it
+  mud.rotation.x=-Math.PI/2; mud.position.y=0; mud.receiveShadow=true; s.add(mud);
 
   const lineMat=std(0xe8e2d2,.8,.02);
   lineMat.polygonOffset=true; lineMat.polygonOffsetFactor=-1; lineMat.polygonOffsetUnits=-1; // pulled toward camera in depth: lines win over mud without fighting it
   [[0,-ARENA.hd,ARENA.hw*2,.35],[0,ARENA.hd,ARENA.hw*2,.35],[-ARENA.hw,0,.35,ARENA.hd*2],[ARENA.hw,0,.35,ARENA.hd*2]].forEach(([x,z,w,d])=>{
     const l=new THREE.Mesh(new THREE.PlaneGeometry(w,d),lineMat);
-    l.rotation.x=-Math.PI/2; l.position.set(x,.025,z); s.add(l); // .025 above mud (y=0), offset above does the rest
+    l.rotation.x=-Math.PI/2; l.position.set(x,.025,z); s.add(l);
   });
   const pudMat=std(0x18242f,.05,.15,{transparent:true,opacity:.82});
   pudMat.polygonOffset=true; pudMat.polygonOffsetFactor=-2; pudMat.polygonOffsetUnits=-2; // stronger pull than lines: puddles sit above lines/mud in depth
   pudMat.userData.keepEnv=true; pudMat.envMapIntensity=.5; // still glints, but no longer a grey mirror (keepEnv opts out of the .25 night traversal)
   for(let i=0;i<9;i++){
     const pudGeo=new THREE.CircleGeometry(rand(1.4,3.6),24);
-    const pr=seededRand(100+i*13); // deterministic angular jitter per puddle (smooth wobble, not spiky star)
+    const pr=seededRand(100+i*13);
     const s1=pr()*6.28,s2=pr()*6.28,s3=pr()*6.28;
     const pp=pudGeo.attributes.position;
     for(let k=1;k<pp.count;k++){ const px=pp.getX(k),py=pp.getY(k),pl=Math.hypot(px,py); if(!pl) continue;
@@ -74,7 +73,7 @@ export function buildArena(){
     pileGeo=mergeVertices(pileGeo); // weld duplicated verts (hash above displaces coincident verts identically, so merge is safe) for smooth shading
     pileGeo.computeVertexNormals();
     const pile=new THREE.Mesh(pileGeo,pileMat);
-    pile.scale.y=.45+seededRand(900+i*7)()*.15; // .45–.60: chunky mounds, not pancakes
+    pile.scale.y=.45+seededRand(900+i*7)()*.15;
     pile.position.set(rand(-ARENA.hw+5,ARENA.hw-5),.05,rand(-ARENA.hd+4,ARENA.hd-4));
     pile.castShadow=pile.receiveShadow=true; s.add(pile);
   }
@@ -114,7 +113,7 @@ export function buildArena(){
   });
   // Web Wheels Stack replaces the procedural corner stacks; tori return only if it fails (silent fallback).
   const tireSpots=[[-ARENA.hw+2.5,-ARENA.hd+2.5],[ARENA.hw-2.5,-ARENA.hd+2.5],[-ARENA.hw+2.5,ARENA.hd-2.5],[ARENA.hw-2.5,ARENA.hd-2.5],[0,-ARENA.hd+2.5]];
-  const stackRand=seededRand(7); // stable per-spot yaws across loads
+  const stackRand=seededRand(7);
   new GLTFLoader().load('assets/web/props/a6ce9805-6de2-48e9-b435-69677938e011.glb', gltf=>{
     for(const [x,z] of tireSpots){
       const c=gltf.scene.clone(true); // node scale x100 is inside the file; x1.7 gives ~1.1m wide / 1.0m tall
@@ -227,7 +226,7 @@ export function buildArena(){
   // Web Quaternius sedan as a 4th wreck; the procedural wrecks above are the silent fallback if it fails.
   new GLTFLoader().load('assets/web/cars/59a67a6c-490e-472e-bae6-5a4d2541f1c7.glb', gltf=>{
     const wreck=gltf.scene;
-    eachMesh(wreck,mesh=>{ // clone+recolour only the paint ('Blue'); tint stays rusty under the floodlights
+    eachMesh(wreck,mesh=>{
       if(!mesh.material) return;
       const recolour=(m: THREE.Material)=>{
         const stdM=m as THREE.MeshStandardMaterial;
@@ -243,7 +242,7 @@ export function buildArena(){
   // Web Quaternius sports coupe opposite the sedan (east side); silent fallback: other wrecks stay as-is.
   new GLTFLoader().load('assets/web/cars/e6410e19-a88f-4158-bc91-c19fccf85028.glb', gltf=>{
     const sports=gltf.scene;
-    const paint: Record<string, [number, number, number] | undefined>={orange:[0x4a7d74,.75,.25],darkorange:[0x6b5847,.85,.2]}; // clone+recolour both paint mats: faded teal over rusty brown
+    const paint: Record<string, [number, number, number] | undefined>={orange:[0x4a7d74,.75,.25],darkorange:[0x6b5847,.85,.2]};
     eachMesh(sports,mesh=>{
       if(!mesh.material) return;
       const recolour=(m: THREE.Material)=>{

@@ -19,17 +19,17 @@ const GradeShader = {
   uniforms: {
     tDiffuse: { value: null },
     uTime: { value: 0 },
-    uGrain: { value: 0.008 }, // subtle static grain texture
+    uGrain: { value: 0.008 },
     uVignette: { value: 0.38 },
   },
-  vertexShader: /* glsl */`
+  vertexShader: `
     varying vec2 vUv;
     void main() {
       vUv = uv;
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
     }
   `,
-  fragmentShader: /* glsl */`
+  fragmentShader: `
     uniform sampler2D tDiffuse;
     uniform float uTime;
     uniform float uGrain;
@@ -91,14 +91,12 @@ export function createPostStack(renderer: THREE.WebGLRenderer, { enabled = true 
   const renderPass = new RenderPass(null as unknown as THREE.Scene, null as unknown as THREE.Camera);
   composer.addPass(renderPass);
 
-  // Subtle bloom: only near-white emissives (floodlight heads, neon, headlights).
   const bloomPass = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.32, 0.55, 0.82);
   composer.addPass(bloomPass);
 
   const gradePass = new ShaderPass(GradeShader);
   composer.addPass(gradePass);
 
-  // Last: applies renderer tone mapping (ACES) + output colour space once.
   composer.addPass(new OutputPass());
 
   let currentScene: THREE.Scene | null = null;

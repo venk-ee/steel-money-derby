@@ -16,7 +16,7 @@ const chunks: CrowdChunk[] = []; // { obj, baseY, phase, uTimes: [{ value }] }
 let chunkScenePromise: Promise<THREE.Object3D> | null = null; // cached so grandstand/trackside share one download
 let grandstandStarted = false;
 let tracksideStarted = false;
-let chunkSeq = 0; // distinct shader/bob phase per placed clone
+let chunkSeq = 0;
 
 function loadChunkScene() {
   if (!chunkScenePromise) {
@@ -116,7 +116,7 @@ function loadFigureScene(kind: string) {
 // 1 m clear of the nearest). Static: chunk bob/shader does not apply.
 function placeBakedFans(parent: THREE.Object3D) {
   Promise.allSettled([loadFigureScene('clapping'), loadFigureScene('idle')]).then(([clap, idle]) => {
-    const scenes = { clapping: (clap as PromiseFulfilledResult<THREE.Object3D>).value, idle: (idle as PromiseFulfilledResult<THREE.Object3D>).value }; // a failed kind just skips its spots
+    const scenes = { clapping: (clap as PromiseFulfilledResult<THREE.Object3D>).value, idle: (idle as PromiseFulfilledResult<THREE.Object3D>).value };
     for (let i = 0; i < 13; i++) {
       const src = scenes[i % 2 ? 'idle' : 'clapping'];
       if (!src) continue;
@@ -130,7 +130,7 @@ function placeBakedFans(parent: THREE.Object3D) {
           const stdM = m as THREE.MeshStandardMaterial;
           if (!stdM?.isMeshStandardMaterial) return m;
           const n = stdM.name?.toLowerCase();
-          if (n?.includes('shirt') || n?.includes('pants')) { // clone only what we tint, per figure
+          if (n?.includes('shirt') || n?.includes('pants')) {
             const c = stdM.clone();
             c.color.set(n!.includes('shirt') ? shirt : pants);
             c.roughness = .85; c.envMapIntensity = .4;
@@ -155,7 +155,6 @@ export function initCrowd(parent: THREE.Object3D) {
     // The flat texture sheet slants in front of the tiers and would hide the 3D figures.
     const flat = parent.getObjectByName('crowdTexturePlane');
     if (flat) flat.visible = false;
-    // Three clones spread across the 72m stand at 24m spacing (12 figures per row each).
     placeChunks(src, parent, [-24, 0, 24].map(x => ({ x, y: 1.15, z: 0, ry: 0 })));
   }, () => { /* silent fallback: texture crowd stays */ });
 }

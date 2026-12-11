@@ -43,7 +43,6 @@ let impactEnds: number[] = []; // end times of recent impact voices, for the con
 // exists; until then, and if a file fails to load, the synthesized layers
 // below play on their own.
 const sampleBank: { crash: AudioBuffer[]; thud: AudioBuffer[]; glass: AudioBuffer[]; side: AudioBuffer[]; deep: AudioBuffer[]; scrape: AudioBuffer[] } = { crash: [], thud: [], glass: [], side: [], deep: [], scrape: [] };
-// Debug counters for playImpactSound (exposed via getAudioDebugState).
 const impactPlayed: Record<string, number> = {};
 let lastImpact: { cat: string; pan: number | null; zone: string | null } | null = null;
 let crashLight: AudioBuffer | null = null, samplesPromise: Promise<void> | null = null, samplesDone = false;
@@ -94,7 +93,6 @@ function hookEnd(src: AudioScheduledSourceNode, nodes: AudioNode[]): void {
   src.onended = () => { for (const n of nodes) { try { n.disconnect(); } catch {} } };
 }
 
-// Pitched partial with soft attack and exp decay (metal/glass ring).
 function ping(freq: number, peak: number, dur: number, type: OscillatorType, t: number, dest: AudioNode | null): void {
   const o = AC!.createOscillator(); o.type = type; o.frequency.value = freq;
   const g = envGain(t, peak, dur, 0.002);
@@ -116,7 +114,6 @@ function noiseBurst({ type, freq, freqEnd, q = 0.7, peak, dur, rate = 1, delay =
   hookEnd(src, [src, f, g]);
 }
 
-// Low sine thump with a pitch drop, the felt body of an impact.
 function toneDrop(dest: AudioNode | null, t: number, f0: number, f1: number, peak: number, dur: number): void {
   const o = AC!.createOscillator(); o.type = 'sine';
   o.frequency.setValueAtTime(f0, t);
@@ -127,7 +124,6 @@ function toneDrop(dest: AudioNode | null, t: number, f0: number, f1: number, pea
   hookEnd(o, [o, g]);
 }
 
-// Per-hit output chain: gain -> distance lowpass -> stereo pan -> master.
 // Returns null when no spatial arguments were given (connect to masterGain).
 function spatialChain(distM: number | undefined, pan: number | undefined): SpatialChain | null {
   if (distM == null && pan == null) return null;
@@ -168,7 +164,6 @@ function loadSamples(): Promise<void> | null {
   return samplesPromise;
 }
 
-// Play one recorded sample (random variant; soft hits prefer the light crash).
 // Returns false when nothing is decoded yet, so callers fall back to synth.
 function playSample(cat: SampleCat, v: number, t: number, dest: AudioNode | null): boolean {
   let buf: AudioBuffer | null = null;
@@ -227,7 +222,6 @@ export function setSound(on: boolean): void {
   document.querySelectorAll('[data-sound-label]').forEach(el => { el.textContent = lbl; });
 }
 
-// Small state snapshot for headless/debug checks (no UI reads this).
 export function getAudioDebugState(){
   if (!AC) return null;
   return {
@@ -241,7 +235,6 @@ export function getAudioDebugState(){
   };
 }
 
-// Internal synth layers shared by playCrunch/playThud/playImpactSound.
 // toneDrop is left to the caller (its tuning differs per zone); hfScale
 // darkens the crunch recipe for side hits.
 function crunchLayers(v: number, t: number, dest: AudioNode, sampled: boolean, hfScale: number = 1): void {
@@ -276,8 +269,6 @@ function thudLayers(v: number, t: number, dest: AudioNode, sampled: boolean): vo
   }
 }
 
-// Layered car-hit sound: click transient, sub thump, sweeping crunch body,
-// low rumble, a few quiet inharmonic metal modes, delayed debris ticks.
 export function playCrunch(intensity: number, distM?: number, pan?: number): void {
   if (!AC || !save.sound) return;
   const v = clamp(intensity || 0, 0, 1);
@@ -290,7 +281,6 @@ export function playCrunch(intensity: number, distM?: number, pan?: number): voi
   crunchLayers(v, t, dest, sampled, 1);
 }
 
-// Wall/dirt hit: no metal modes, longer low tail, faint gravel ticks.
 export function playThud(intensity: number, distM?: number, pan?: number): void {
   if (!AC || !save.sound) return;
   const v = clamp(intensity || 0, 0, 1);
@@ -303,7 +293,6 @@ export function playThud(intensity: number, distM?: number, pan?: number): void 
   thudLayers(v, t, dest, sampled);
 }
 
-// Direction-dependent impact: timbre follows which zone took the hit.
 // zone null = wall hit. Synth fallbacks reuse the crunch/thud recipes.
 export function playImpactSound(intensity: number, distM: number | undefined, pan: number | undefined, zone: 'front' | 'rear' | 'side' | null): void {
   if (!AC || !save.sound) return;
@@ -345,8 +334,6 @@ export function playImpactSound(intensity: number, distM: number | undefined, pa
   lastImpact = { cat, pan: pan ?? null, zone: zone ?? null };
 }
 
-// Glass break: crack + cluster + quiet ring modes + falling fragments,
-// including a later, quieter wave of taps as pieces bounce and settle.
 export function playGlass(intensity: number, distM?: number, pan?: number): void {
   if (!AC || !save.sound) return;
   const v = clamp(intensity || 0, 0, 1);
@@ -354,6 +341,7 @@ export function playGlass(intensity: number, distM?: number, pan?: number): void
   const t = AC.currentTime;
   const chain = spatialChain(distM, pan), dest = chain ? chain.input : masterGain!;
   scheduleCleanup(chain, 1.2);
+  impactPlayed['glass'] = (impactPlayed['glass'] || 0) + 1; // telemetry only: glass is a layer, never overwrites lastImpact
   if (playSample('glass', v, t, dest)) return;
   noiseBurst({ type: 'highpass', freq: 2600, peak: 0.06 + v * 0.16, dur: 0.055, rate: rand(1.1, 1.4) }, t, dest);
   noiseBurst({ type: 'bandpass', freq: 6000, q: 0.9, peak: 0.04 + v * 0.13, dur: 0.28, rate: rand(1.1, 1.5) }, t, dest);
@@ -451,16 +439,16 @@ export function updateEngineSound(level: number, throttleOn: number | boolean, l
   if (AC.state === 'suspended') { try { AC.resume(); } catch {} }
   const t = AC.currentTime;
   const lv = clamp(level, 0, 1), ld = clamp(load, 0, 1);
-  const thr = clamp(Number(throttleOn) || 0, 0, 1); // accepts boolean (keys.up) or 0-1
+  const thr = clamp(Number(throttleOn) || 0, 0, 1);
   const fr = 46 + lv * 175 + thr * 16;
   engineNodes.o1.frequency.setTargetAtTime(fr, t, 0.06);
   engineNodes.o2.frequency.setTargetAtTime(fr / 2, t, 0.06);
   engineNodes.o3.frequency.setTargetAtTime(fr, t, 0.06);
   engineNodes.g.gain.setTargetAtTime(0.026 + lv * 0.04 + thr * 0.012, t, 0.1);
-  engineNodes.f.frequency.setTargetAtTime(700 + ld * 1800 + lv * 400, t, 0.1); // opens with load and rpm
+  engineNodes.f.frequency.setTargetAtTime(700 + ld * 1800 + lv * 400, t, 0.1);
   engineNodes.raspGain.gain.setTargetAtTime(0.025 + ld * 0.13 + lv * 0.04, t, 0.1);
   engineNodes.raspFilter.frequency.setTargetAtTime(550 + lv * 900 + ld * 300, t, 0.1);
-  const lope = 1 - lv; // idle character, gone by full rpm
+  const lope = 1 - lv;
   engineNodes.lfoGain.gain.setTargetAtTime(engineNodes.g.gain.value * 0.08 * lope, t, 0.1);
   engineNodes.lfoFreq1.gain.setTargetAtTime(fr * 0.012 * lope, t, 0.1);
   engineNodes.lfoFreq2.gain.setTargetAtTime(fr * 0.006 * lope, t, 0.1);
@@ -470,7 +458,7 @@ export function updateEngineSound(level: number, throttleOn: number | boolean, l
   const now = performance.now();
   if (engineNodes.prevThr > 0.7 && thr < 0.3 && engineNodes.prevLoad > 0.55 && now - engineNodes.lastBackfire >= 400) {
     engineNodes.lastBackfire = now;
-    const pops = 2 + Math.floor(rand(0, 3)); // 2-4 pops
+    const pops = 2 + Math.floor(rand(0, 3));
     for (let i = 0; i < pops; i++) noiseBurst({ type: 'bandpass', freq: rand(340, 460), q: 1, peak: rand(0.05, 0.11), dur: rand(0.05, 0.09), rate: rand(0.8, 1.3), delay: i * rand(0.04, 0.07) }, t, masterGain);
   }
   engineNodes.prevThr = thr; engineNodes.prevLoad = ld;
@@ -507,7 +495,7 @@ export function startSkid(): void {
 export function updateSkid(level: number): void {
   if (!skidNodes || !AC) return;
   const lv = clamp(level, 0, 1), t = AC.currentTime;
-  skidNodes.src.playbackRate.setTargetAtTime(0.9 + lv * 0.25, t, 0.05); // slight pitch rise with slip
+  skidNodes.src.playbackRate.setTargetAtTime(0.9 + lv * 0.25, t, 0.05);
   skidNodes.f.frequency.setTargetAtTime(750 + lv * 700, t, 0.05);
   skidNodes.f2.frequency.setTargetAtTime(2000 + lv * 1200, t, 0.05);
   skidNodes.g.gain.setTargetAtTime(lv * 0.09, t, 0.05);

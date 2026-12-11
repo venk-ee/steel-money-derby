@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-// Renderer/camera setup and studio-environment (PMREM) assignment.
 let activeRenderer: THREE.WebGLRenderer | null = null;
 let envDisabled = false; // set from ?lowfx in createRendererAndCamera: skip the PMREM cost entirely
 // Scene modules evaluate before createRendererAndCamera() runs, so env
@@ -56,7 +55,7 @@ export function createRendererAndCamera(): { renderer: THREE.WebGLRenderer; came
   renderer.toneMappingExposure = 1.12;
   document.getElementById('sceneWrap')!.appendChild(renderer.domElement);
 
-  // Near 0.3 (far stays 600: stars r=280 / moon ~260 stay inside) tightens depth precision against z-fighting.
+  // Near 0.3 (far stays 600: stars r=280 / moon ~273 stay inside) tightens depth precision against z-fighting.
   const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 600);
   camera.position.set(8.5, 4.2, 9.5);
 

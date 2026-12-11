@@ -64,7 +64,7 @@ Append a flag to the dev-server URL — presence is enough, and flags combine
   - `snapshot()` — plain JSON-safe observation (numbers rounded to 3dp):
     `{mode, raceTime, raceTimer, opponents, timeScale, carsAlive,
     nearestOpponent:{id,relPos:[x,z],dist,closingSpeed}|null, centerDist,
-    headingToCenter, player:{id,alive,pos,vel,fwdSpeed,speedMph,heading,damage,
+    headingToCenter, player:{id,alive,pos,vel,fwdSpeed,speedMph,gear,heading,damage,
     engineCond,tires,boost,points,kos,aliveCount}|null,
     cars:[{id,isPlayer,alive,pos,vel,damage,points,kos,name}]}`.
     Diff successive snapshots for e.g. damage dealt (no per-car dealt counter).

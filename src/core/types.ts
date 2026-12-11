@@ -42,7 +42,6 @@ export interface SaveData {
   sound: boolean;
 }
 
-// Parts-catalog entry shapes (src/core/parts.ts).
 export interface BodyPart {
   label: string; desc: string; len: number; width: number; mass: number;
   nose: number; handling: number; cost: number;
@@ -67,7 +66,6 @@ export interface TirePart {
   friction: number; dur: number;
 }
 
-// Output of computeStats (src/core/stats.ts) for one config.
 export interface CarStats {
   massKg: number; physicsMass: number; hp: number; torque: string;
   topSpeedMS: number; armor: number; handling: number; power: number;
@@ -85,7 +83,6 @@ export interface PanelDamage {
   wheelFL: number; wheelFR: number; wheelRL: number; wheelRR: number;
 }
 
-// Return value of buildCarMesh (src/three/carMesh.ts).
 export interface BuiltDims {
   len: number; wid: number; wheelbase: number; track: number; radius: number; cabH: number;
 }
@@ -175,7 +172,6 @@ export interface Car {
   lastDentRadius?: number;
 }
 
-// The one mutable game-state object (src/core/state.ts).
 export interface GameState {
   save: SaveData;
   cfg: CarConfig;

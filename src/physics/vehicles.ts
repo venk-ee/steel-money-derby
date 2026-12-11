@@ -8,8 +8,8 @@ import { softCircleTex } from '../three/textures';
 import { handleCollision } from './damage';
 import type { CollideEventLike } from './damage';
 import { yawForDir } from './world';
+import { ARENA } from '../core/parts';
 import type { Car, CarConfig, Personality } from '../core/types';
-// Physics cars (cannon-es RaycastVehicle): creation, driving forces, and mesh sync.
 function makeSmokeSprite(color: THREE.ColorRepresentation): THREE.Sprite{
   const m=new THREE.SpriteMaterial({map:softCircleTex,color,transparent:true,opacity:0,depthWrite:false});
   const sp=new THREE.Sprite(m); sp.scale.set(1,1,1); return sp;
@@ -30,6 +30,17 @@ export function createPhysicsCar(c: CarConfig,isPlayer: boolean,spawn: {x:number
   const body=new CANNON.Body({mass:stats.physicsMass,material:S.phys.chassis!,
     linearDamping:.06,angularDamping:.3,allowSleep:false});
   body.addShape(new CANNON.Box(new CANNON.Vec3(built.dims.wid/2,.34,built.dims.len/2)));
+  // Lower front/rear boxes (bottom flush with main box at -.34): extra low contact
+  // manifolds bias car-car contact points low, resisting nose-up climb onto decks.
+  body.addShape(new CANNON.Box(new CANNON.Vec3(built.dims.wid/2,.16,built.dims.len*.16)),new CANNON.Vec3(0,-.18,-built.dims.len*.34));
+  body.addShape(new CANNON.Box(new CANNON.Vec3(built.dims.wid/2,.16,built.dims.len*.16)),new CANNON.Vec3(0,-.18,built.dims.len*.34));
+  // Cabin collider over the roof slab (carMesh PROFILES roofF/roofR footprint, top at the
+  // visual roof height .44+cabH*.92+.035): without it a dropped car stands flush on the
+  // invisible main-box top, wheels sinking through the cabin mesh (roof stacking).
+  const cabRoof: Record<string,[number,number]>={muscle:[.43,.49],sedan:[-.14,.44],wagon:[.725,1.275],pickup:[-.26,.53],compact:[.24,.58]};
+  const cab= cabRoof[c.body]||cabRoof.muscle!;
+  const cabTop=.44+built.dims.cabH*.92+.035;
+  body.addShape(new CANNON.Box(new CANNON.Vec3(built.dims.wid*.38,(cabTop-.29)/2,cab[1])),new CANNON.Vec3(0,(cabTop+.29)/2,cab[0]));
   body.position.set(spawn.x,1.35,spawn.z);
   body.quaternion.setFromAxisAngle(new CANNON.Vec3(0,1,0),yaw);
   (body as unknown as { userData: { car: Car } }).userData={car};
@@ -53,7 +64,6 @@ export function createPhysicsCar(c: CarConfig,isPlayer: boolean,spawn: {x:number
   vehicle.addToWorld(S.world!);
   car.vehicle=vehicle;
 
-  // smoke / fire sprites on the hood
   car.smoke=makeSmokeSprite(0x6a6a72); car.smoke.position.set(0,.62,-built.dims.len*.3); built.group.add(car.smoke);
   car.fire=makeSmokeSprite(0xff7a18); car.fire.material.blending=THREE.AdditiveBlending;
   car.fire.position.set(0,.66,-built.dims.len*.3); built.group.add(car.fire);
@@ -76,6 +86,8 @@ export function resetCarUpright(car: Car): void{
   if(f.lengthSq()>.01){ f.normalize(); yaw=yawForDir(f.x,f.z); }
   else yaw=car.group.rotation.y||0; // nose-pointing straight up/down: keep current heading
   car.body.quaternion.setFromAxisAngle(new CANNON.Vec3(0,1,0),yaw);
+  car.body.position.x=clamp(car.body.position.x,-(ARENA.hw-2),ARENA.hw-2); // keep uprighted cars inside the ring (R key / AI recovery safe too)
+  car.body.position.z=clamp(car.body.position.z,-(ARENA.hd-2),ARENA.hd-2);
   car.body.position.y=Math.max(1.7,car.body.position.y+.4);
   car.body.velocity.set(car.body.velocity.x*.25,0,car.body.velocity.z*.25);
   car.body.angularVelocity.set(0,0,0);
@@ -108,21 +120,23 @@ export function applyDrive(car: Car,throttle: number,steer: number,brake: boolea
   }
   // steering, less lock at speed; bent tires pull the car
   let maxSteer=lerp(.62,.12,clamp(Math.abs(fwdSpeed)/26,0,1)); // was .17 high-speed end: measured turn radius 9.5m at ~17 m/s (target ~10-18m), calmer at speed
-  if((pd&&pd.nose>55)||(car.lastHitZone==='front'&&car.damage>55)) maxSteer*=.8; // bent steering after heavy nose damage
+  if((pd&&pd.nose>55)||(car.lastHitZone==='front'&&car.damage>55)) maxSteer*=.8;
   let steerBias=0;
   const tirePull=((car.tires[0]+car.tires[2])-(car.tires[1]+car.tires[3]))/200;
   const panelPull=pd?(((pd.wheelFL||0)-(pd.wheelFR||0))/100):0; // +ve = left front wheel panel worse
-  if(Math.min(...car.tires)<35||(pd&&(pd.wheelFL>40||pd.wheelFR>40))) steerBias=clamp(-(tirePull+panelPull*.5)*.35,-.16,.16); // pull toward the damaged side
+  if(Math.min(...car.tires)<35||(pd&&(pd.wheelFL>40||pd.wheelFR>40))) steerBias=clamp(-(tirePull+panelPull*.5)*.35,-.16,.16);
   const steerVal=clamp(steer*maxSteer+steerBias*maxSteer,-maxSteer,maxSteer);
   v.setSteeringValue(steerVal,0); v.setSteeringValue(steerVal,1);
   v.setSteeringValue(0,2); v.setSteeringValue(0,3);
   // Coast on lift-off: light speed-scaled idle brake, firm park brake only near standstill.
   const idleBrake = throttle===0 ? (Math.abs(fwdSpeed)<0.8 ? 3 : clamp(Math.abs(fwdSpeed)*.12,0,1.5)) : 0;
-  const brakeF=handbrake?420:(brake?300:idleBrake);
-  for(let i=0;i<4;i++) v.setBrake(brakeF,i);
+  // Measured 15->5 m/s decel: mechanical 4.5 all wheels ~7.7 m/s^2; handbrake rear-only 7.5 ~6.6 (fronts free, tail slides).
+  const brakeF=brake?4.5:idleBrake;
+  const handRearBrake=7.5;
+  for(let i=0;i<4;i++) v.setBrake(handbrake?(i<2?0:handRearBrake):brakeF,i);
   // handbrake: rear frictionSlip fixed at 1.15 (front keeps stats friction), so the rear breaks loose
   let slip=handbrake?1.15:car.stats.friction*(Math.min(...car.tires)<25?.62:1);
-  if((pd&&pd.rear>45)||(car.lastHitZone==='rear'&&car.damage>45)) slip*=.85; // rear panel damage loosens the tail
+  if((pd&&pd.rear>45)||(car.lastHitZone==='rear'&&car.damage>45)) slip*=.85;
   v.wheelInfos[2].frictionSlip=slip; v.wheelInfos[3].frictionSlip=slip;
   v.wheelInfos[0].frictionSlip=statsFrictionFront(car);
   v.wheelInfos[1].frictionSlip=statsFrictionFront(car);
@@ -130,6 +144,15 @@ export function applyDrive(car: Car,throttle: number,steer: number,brake: boolea
 function statsFrictionFront(car: Car): number{ return car.stats.friction*(Math.min(car.tires[0],car.tires[1])<25?.62:1); }
 
 export function syncCarMesh(car: Car): void{
+  // OOB guard: a car launched clean over a wall (ramp flight) would otherwise tumble
+  // forever on the infinite ground plane outside. Threshold sits 1.5 m beyond the wall
+  // face, past anything normal wall contact can reach (the centre stops well inside it).
+  if(Math.abs(car.body.position.x)>ARENA.hw+1.5||Math.abs(car.body.position.z)>ARENA.hd+1.5){
+    car.body.position.x=clamp(car.body.position.x,-(ARENA.hw-2),ARENA.hw-2);
+    car.body.position.z=clamp(car.body.position.z,-(ARENA.hd-2),ARENA.hd-2);
+    resetCarUpright(car);
+    car.body.interpolatedPosition.set(car.body.position.x,car.body.position.y,car.body.position.z);
+  }
   car.group.position.copy(car.body.interpolatedPosition as unknown as THREE.Vector3);
   car.group.quaternion.copy(car.body.interpolatedQuaternion as unknown as THREE.Quaternion);
   for(let i=0;i<4;i++){
@@ -148,10 +171,10 @@ export function syncCarMesh(car: Car): void{
   car._feelT=now;
   const v=car.body.velocity;
   if(!car._prevVel) car._prevVel={x:v.x,z:v.z};
-  const ax=(v.x-car._prevVel.x)/dt, az=(v.z-car._prevVel.z)/dt; // m/s^2, world XZ
+  const ax=(v.x-car._prevVel.x)/dt, az=(v.z-car._prevVel.z)/dt;
   car._prevVel.x=v.x; car._prevVel.z=v.z;
   frontVector(car,_fv);
-  const fl=Math.hypot(_fv.x,_fv.z)||1, fx=_fv.x/fl, fz=_fv.z/fl; // heading (XZ unit)
+  const fl=Math.hypot(_fv.x,_fv.z)||1, fx=_fv.x/fl, fz=_fv.z/fl;
   const accelLong=ax*fx+az*fz;
   const accelLat=ax*(-fz)+az*fx; // right = forward x up, XZ components
   const k=clamp(dt*8,0,1); // smoothing factor (~120 ms time constant)

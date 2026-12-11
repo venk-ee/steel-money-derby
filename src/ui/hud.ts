@@ -3,7 +3,6 @@ import { $, clamp } from '../core/utils';
 import { ARENA } from '../core/parts';
 import { S } from '../core/state';
 import type { Car } from '../core/types';
-// Race HUD: health bars, standings, feed, minimap, and damage flash.
 let dmgFlashVal = 0; let toastTimer: ReturnType<typeof setTimeout> | undefined; let standingsSig = '';
 // HUD roots are static after parse, so cache after first lookup instead of getElementById per tick.
 const elCache = new Map<string, HTMLElement>();

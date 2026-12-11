@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { rand } from '../core/utils';
 import { std } from './meshKit';
 import { softCircleTex } from './textures';
-// Pooled spark/dust/debris effects.
 export interface ParticleSystem {
   pts: THREE.Points;
   pos: Float32Array;
@@ -56,7 +55,6 @@ export function spawnSparks(p: THREE.Vector3,count: number,power = 6){
 export function forEachLiveDebris(fn: (d: DebrisChunk) => void){
   for(const d of debrisPool) if(d.life>0) fn(d);
 }
-// Shove one chunk aside and fold it flat; it stops being hazardous.
 export function kickDebris(d: DebrisChunk,vx: number,vy: number,vz: number){
   d.vel.set(vx,vy,vz);
   d.ang.set(rand(-9,9),rand(-9,9),rand(-9,9));
@@ -67,7 +65,7 @@ export function spawnDebris(p: THREE.Vector3,count: number,power = 5){
   for(const d of debrisPool){
     if(spawned>=count) break;
     if(d.life>0) continue;
-    d.life=rand(1.2,2.4); d.mesh.visible=true;
+    d.life=rand(2.0,3.4); d.mesh.visible=true;
     d.mesh.position.copy(p); d.base.setScalar(rand(.85,1.9)); d.squash=1; d.hit=false;
     d.mesh.scale.copy(d.base);
     d.mesh.rotation.set(rand(0,3),rand(0,3),rand(0,3));
@@ -104,13 +102,13 @@ export function updateParticles(dt: number){
     d.vel.y-=12*dt;
     d.mesh.position.addScaledVector(d.vel,dt);
     if(d.mesh.position.y<.04){
-      d.mesh.position.y=.04; // half-sunk in the mud
+      d.mesh.position.y=.04;
       if(d.vel.y<-1.2){ // hard touchdown: fold flat and puff dust, no bounce
         d.squash=Math.max(.38,d.squash*.75);
         spawnDust(d.mesh.position,d.vel.x*.2,d.vel.z*.2,2);
       }
       d.vel.y=0;
-      const fr=Math.max(0,1-7*dt); // mud friction while grounded
+      const fr=Math.max(0,1-7*dt);
       d.vel.x*=fr; d.vel.z*=fr; d.ang.multiplyScalar(fr);
     }
     d.mesh.rotation.x+=d.ang.x*dt; d.mesh.rotation.y+=d.ang.y*dt; d.mesh.rotation.z+=d.ang.z*dt;

@@ -1,5 +1,4 @@
 import type { BodyId, BodyPart, BumperPart, CageId, CagePart, DriveId, DrivePart, EngineId, EnginePart, FrontBumperId, Personality, RearBumperId, TireId, TirePart } from './types';
-// Static catalog data: parts, paints, AI names, and arena size.
 export const BODIES: Record<BodyId, BodyPart> = {
   muscle:{label:'Muscle Coupe',desc:'Short nose, big attitude. Hardnose hitter.',len:4.7,width:1.95,mass:1420,nose:9,handling:.82,cost:0,cabPos:.32,cabLen:.34,cabH:.50},
   sedan: {label:'70s Sedan',desc:'Land yacht. Heavy and stubborn.',len:5.05,width:2.0,mass:1750,nose:7,handling:.6,cost:0,cabPos:.1,cabLen:.4,cabH:.56},
@@ -45,4 +44,5 @@ export const AI_NAMES: string[] = ['MAD MAXINE','BIG RED','DUSTER DAVE','GRANNY 
 export const AI_PERSONALITIES: Personality[] = ['aggressor','hunter','bully','survivor'];
 
 export const ARENA: { hw: number; hd: number } = { hw:50, hd:35 };
-export const RAMP: { pos: number[]; angle: number; half: number[] } = { pos:[39,1.05,0], angle:.34, half:[3.6,.12,2.7] };
+// Flush west (low) edge: posY = sin(angle)*half[0] = sin(.26)*3.6 ≈ 0.93, so the low edge sits at y≈0 instead of buried; high (east) edge ≈ 0.93+0.93 ≈ 1.85.
+export const RAMP: { pos: number[]; angle: number; half: number[] } = { pos:[39,0.93,0], angle:.26, half:[3.6,.12,2.7] };

@@ -3,8 +3,6 @@ import { S } from '../core/state';
 import { ensureAudio } from '../audio/audioEngine';
 import type { Car, GameMode } from '../core/types';
 
-// Keyboard + touch input state. readPlayerInput() returns smoothed drive intent;
-// one-shot actions (camera, reset, horn, mute, escape) go through bindInput() hooks.
 
 export interface KeyState {
   up: boolean; down: boolean; left: boolean; right: boolean; hb: boolean; boost: boolean;
@@ -47,6 +45,7 @@ export interface SteelMoneySnapshotPlayer {
   vel: [number, number, number];
   fwdSpeed: number;
   speedMph: number;
+  gear: string;
   heading: number;
   damage: number;
   engineCond: number;
