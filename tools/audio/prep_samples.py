@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Trim and loudness-normalise the CC0 crash samples in assets/web/audio/
-into the short MP3 cuts the game plays from assets/audio/.
+"""Trim and loudness-normalise the CC0 crash samples in public/assets/web/audio/
+into the short MP3 cuts the game plays from public/assets/audio/.
 Run from the repo root:  python3 tools/audio/prep_samples.py
 Requires ffmpeg on PATH. Originals are left unchanged."""
 import subprocess
@@ -8,10 +8,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SRC = ROOT / "assets" / "web" / "audio"
-OUT = ROOT / "assets" / "audio"
+SRC = ROOT / "public" / "assets" / "web" / "audio"
+OUT = ROOT / "public" / "assets" / "audio"
 
-# (source file in assets/web/audio, start s, end s, output in assets/audio)
+# (source file in public/assets/web/audio, start s, end s, output in public/assets/audio)
 JOBS = [
     ("crash-237375-squareal-car-crash-hq.mp3", 0.35, 2.0, "crash-01.mp3"),
     ("crash-592388-magnuswaker-car-crash-with-glass-hq.mp3", 0.0, 2.1, "crash-02.mp3"),
