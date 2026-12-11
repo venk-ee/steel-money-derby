@@ -1,0 +1,99 @@
+import * as THREE from 'three';
+import { rand } from '../core/utils.js';
+import { std } from './meshKit.js';
+import { softCircleTex } from './textures.js';
+// Pooled spark/dust/debris effects.
+let sparks=null, dust=null; const debrisPool=[];
+export { initParticles };
+function initParticles(scene){
+  const mk=(n,color,size,opacity,add)=>{
+    const pos=new Float32Array(n*3);
+    for(let i=0;i<n;i++) pos[i*3+1]=-100;
+    const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+    const m=new THREE.PointsMaterial({size,color,transparent:true,opacity,map:softCircleTex,depthWrite:false,
+      blending:add?THREE.AdditiveBlending:THREE.NormalBlending});
+    const pts=new THREE.Points(g,m); pts.frustumCulled=false; scene.add(pts);
+    return {pts,pos,vel:new Float32Array(n*3),life:new Float32Array(n),n,head:0,
+      spawn(x,y,z,vx,vy,vz,life){ const i=this.head; this.head=(this.head+1)%this.n;
+        this.pos[i*3]=x;this.pos[i*3+1]=y;this.pos[i*3+2]=z;
+        this.vel[i*3]=vx;this.vel[i*3+1]=vy;this.vel[i*3+2]=vz; this.life[i]=life; }};
+  };
+  sparks=mk(500,0xffb84d,.16,.95,true);
+  dust=mk(600,0xbfa07c,.6,.3,false);
+  const dGeo=new THREE.BoxGeometry(.14,.05,.2);
+  const dMats=[std(0x39424f,.5,.7),std(0x8a94a2,.35,.8),std(0x7f1d1d,.5,.3),std(0x6e3b1e,.9,.05)];
+  for(let i=0;i<46;i++){
+    const mesh=new THREE.Mesh(dGeo,dMats[i%4]); mesh.visible=false; mesh.castShadow=true; scene.add(mesh);
+    debrisPool.push({mesh,vel:new THREE.Vector3(),ang:new THREE.Vector3(),life:0,base:new THREE.Vector3(1,1,1),squash:1,hit:false});
+  }
+}
+export function spawnSparks(p,count,power=6){
+  if(!sparks) return;
+  for(let i=0;i<count;i++){
+    const a=rand(0,Math.PI*2), e=rand(.2,1.2), sp=rand(power*.3,power), ce=Math.cos(e);
+    sparks.spawn(p.x,p.y,p.z,Math.cos(a)*sp*ce,Math.sin(e)*sp*.7,Math.sin(a)*sp*ce,rand(.25,.7));
+  }
+}
+// Live debris slots, for the car-interaction pass in damage.js. A chunk that
+// has been hit (d.hit) is flying/squashed and must not trigger again.
+export function forEachLiveDebris(fn){
+  for(const d of debrisPool) if(d.life>0) fn(d);
+}
+// Shove one chunk aside and fold it flat; it stops being hazardous.
+export function kickDebris(d,vx,vy,vz){
+  d.vel.set(vx,vy,vz);
+  d.ang.set(rand(-9,9),rand(-9,9),rand(-9,9));
+  d.squash=.55; d.hit=true; d.life=Math.min(d.life,.85);
+}
+export function spawnDebris(p,count,power=5){
+  let spawned=0;
+  for(const d of debrisPool){
+    if(spawned>=count) break;
+    if(d.life>0) continue;
+    d.life=rand(1.2,2.4); d.mesh.visible=true;
+    d.mesh.position.copy(p); d.base.setScalar(rand(.6,1.7)); d.squash=1; d.hit=false;
+    d.mesh.scale.copy(d.base);
+    d.mesh.rotation.set(rand(0,3),rand(0,3),rand(0,3));
+    d.vel.set(rand(-1,1),rand(.6,1.6),rand(-1,1)).normalize().multiplyScalar(rand(power*.4,power));
+    d.ang.set(rand(-9,9),rand(-9,9),rand(-9,9));
+    spawned++;
+  }
+}
+export function spawnDust(p,vx,vz,count=1){
+  if(!dust) return;
+  for(let i=0;i<count;i++) dust.spawn(p.x+rand(-.3,.3),Math.max(.25,p.y),p.z+rand(-.3,.3),vx+rand(-.8,.8),rand(.5,1.6),vz+rand(-.8,.8),rand(.7,1.5));
+}
+export function updateParticles(dt){
+  const upd=(sys,grav,drag)=>{
+    if(!sys) return;
+    const dr=Math.max(0,1-drag*dt);
+    for(let i=0;i<sys.n;i++){
+      if(sys.life[i]<=0) continue;
+      sys.life[i]-=dt;
+      const j=i*3;
+      if(sys.life[i]<=0){ sys.pos[j+1]=-100; continue; }
+      sys.vel[j+1]-=grav*dt;
+      sys.vel[j]*=dr; sys.vel[j+2]*=dr;
+      sys.pos[j]+=sys.vel[j]*dt; sys.pos[j+1]+=sys.vel[j+1]*dt; sys.pos[j+2]+=sys.vel[j+2]*dt;
+      if(sys.pos[j+1]<.05) sys.pos[j+1]=.05;
+    }
+    sys.pts.geometry.attributes.position.needsUpdate=true;
+  };
+  upd(sparks,11,.6); upd(dust,-.35,1.4);
+  for(const d of debrisPool){
+    if(d.life<=0) continue;
+    d.life-=dt;
+    if(d.life<=0){ d.mesh.visible=false; continue; }
+    d.vel.y-=12*dt;
+    d.mesh.position.addScaledVector(d.vel,dt);
+    if(d.mesh.position.y<.06){
+      d.mesh.position.y=.06;
+      if(d.vel.y<-1.2) d.squash=Math.max(.55,d.squash*.8); // bent metal folds a little on landing, never bounces like stone
+      d.vel.y*=-.16; d.vel.x*=.55; d.vel.z*=.55; d.ang.multiplyScalar(.45);
+    }
+    d.mesh.rotation.x+=d.ang.x*dt; d.mesh.rotation.y+=d.ang.y*dt; d.mesh.rotation.z+=d.ang.z*dt;
+    const shrink=d.life<.4?Math.max(d.life/.4,.001):1;
+    d.mesh.scale.set(d.base.x*shrink,d.base.y*shrink*d.squash,d.base.z*shrink);
+  }
+}
+
