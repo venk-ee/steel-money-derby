@@ -1,19 +1,25 @@
 // ESLint 9 flat config — correctness only, no style rules (codebase style is mixed).
-// Bare specifiers (three, cannon-es) are importmap-resolved at runtime; ESLint core
-// no-undef does not need to resolve imports, and there is intentionally no import plugin.
+// TypeScript files are parsed with typescript-eslint; bare specifiers
+// (three, cannon-es) are bundled by Vite, and ESLint core no-undef does not
+// need to resolve imports, and there is intentionally no import plugin.
+import tseslint from 'typescript-eslint';
+
 export default [
   {
-    ignores: ['node_modules/**', 'assets/**'],
+    ignores: ['node_modules/**', 'dist/**', 'public/**'],
   },
   {
-    files: ['src/**/*.js'],
+    files: ['src/**/*.ts', 'tools/crashlab.ts'],
     languageOptions: {
-      ecmaVersion: 'latest',
-      sourceType: 'module',
-      // Hand-listed browser globals actually used in src/ (grepped).
-      // AudioContext/webkitAudioContext are currently reached via window.*,
-      // console/setInterval/clearInterval are not yet used as free variables;
-      // all listed read-only for uniformity.
+      parser: tseslint.parser,
+      parserOptions: {
+        ecmaVersion: 'latest',
+        sourceType: 'module',
+      },
+      // Hand-listed browser/node globals actually used in src/ (grepped).
+      // AudioContext also appears as a type-only reference and
+      // webkitAudioContext is reached via window.*; setInterval/clearInterval
+      // are not yet used as free variables; all listed read-only for uniformity.
       globals: {
         window: 'readonly',
         document: 'readonly',
@@ -34,11 +40,17 @@ export default [
         performance: 'readonly',
         AudioContext: 'readonly',
         webkitAudioContext: 'readonly',
+        process: 'readonly',
       },
     },
+    plugins: {
+      '@typescript-eslint': tseslint.plugin,
+    },
     rules: {
-      'no-undef': 'error',
-      'no-unused-vars': [
+      // Off for TS: strict tsc already reports undefined names, and the core
+      // rule false-positives on type-only names (HTMLElement, AudioBuffer...).
+      'no-undef': 'off',
+      '@typescript-eslint/no-unused-vars': [
         'warn',
         { args: 'after-used', varsIgnorePattern: '^_', argsIgnorePattern: '^_' },
       ],

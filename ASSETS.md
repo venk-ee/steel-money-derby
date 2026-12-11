@@ -1,7 +1,7 @@
 # Web Asset Scouting Log — STEEL MONEY
 
 Research log for externally-sourced 3D assets that could be integrated later.
-**Nothing here is wired into the game.** Candidates live in `assets/web/<category>/`
+**Nothing here is wired into the game.** Candidates live in `public/assets/web/<category>/`
 under their original (Poly Pizza CDN) filenames; this log is the map from those
 UUID filenames back to titled, licensed source models.
 
@@ -12,9 +12,9 @@ UUID filenames back to titled, licensed source models.
   Largest single file 493,196 bytes. Everything is well under the ~15 MB budget.
 - Follow-up (same day): + Quaternius Sports Car (§7) and two static bakes of the
   rigged Man (§8–§9, via `tools/blender/bake_man.py`) → **9 files, 1,266,556 bytes
-  total** in `assets/web/`. Largest single file still 493,196 bytes (rigged source).
-- Follow-up (2026-12-11): + 6 CC0 crash/thud/glass recordings in `assets/web/audio/`
-  (305,200 bytes) and their trimmed cuts in `assets/audio/` (113,110 bytes, §10),
+  total** in `public/assets/web/`. Largest single file still 493,196 bytes (rigged source).
+- Follow-up (2026-12-11): + 6 CC0 crash/thud/glass recordings in `public/assets/web/audio/`
+  (305,200 bytes) and their trimmed cuts in `public/assets/audio/` (113,110 bytes, §10),
   wired into `src/audio/audioEngine.js`. **§10 is wired in; §§1–9 mostly are not.**
 - Inspection method per file: (1) parsed the GLB JSON chunk with Python `struct`
   (node/mesh/material/texture/skin/animation counts, primitive triangle counts,
@@ -30,15 +30,15 @@ UUID filenames back to titled, licensed source models.
 
 | # | Asset (Poly Pizza) | File in repo | License | Size | Verdict |
 |---|---|---|---|---|---|
-| 1 | "Car" by Quaternius (`Cz6yDaUcM9`) — sedan | `assets/web/cars/59a67a6c-490e-472e-bae6-5a4d2541f1c7.glb` | CC0 1.0 | 164,752 B | **Best external car.** One background wreck only; not a player-car body. |
-| 2 | "Car" by Poly by Google (`75h3mi6uHuC`) | `assets/web/cars/0455317d-26c3-40cd-8a7d-de547ffdb9df.glb` | CC-BY 3.0 | 40,460 B | Static wreck prop at best. Overscaled ×~20, merged wheels, attribution required. |
-| 3 | "Man" by Quaternius (`HMnuH5geEG`) | `assets/web/crowd/3746be88-6799-4817-929b-6bc067c47caa.glb` | CC0 1.0 | 493,196 B | **Best-looking crowd figure, but SKINNED + animated.** Usable only after baking a pose to static in Blender. |
-| 4 | "Human V1" by Mike Chatterton (`6bpeYfAwKUp`) | `assets/web/crowd/8fb23ddc-3c78-4106-91ea-f5c3deb04245.glb` | CC-BY 3.0 | 73,448 B | **Best drop-in crowd person.** Static, recolorable materials; needs uniform rescale. |
-| 5 | "Wheels Stack" by Quaternius (`o1MJrkMUPN`) | `assets/web/props/a6ce9805-6de2-48e9-b435-69677938e011.glb` | CC0 1.0 | 69,320 B | **Top prop.** Direct upgrade of the procedural `tireStack()`; scale ×~1.7. |
-| 6 | "Traffic Barrier" by Quaternius (`cM3aJPU9NS`) | `assets/web/props/bb0861ab-63dd-4f72-8697-f75b8a2e3d93.glb` | CC0 1.0 | 25,904 B | Good cheap prop (A-frame barrier). New placement needed; 364 tris. |
-| 7 | "Sports Car" by Quaternius (`OyqKvX9xNh`) | `assets/web/cars/e6410e19-a88f-4158-bc91-c19fccf85028.glb` | CC0 1.0 | 171,300 B | Second wreck silhouette (orange wedge coupe). Same merged-body caveats as #1; not a player body. |
-| 8 | "Man" by Quaternius — **baked static, clapping** (from #3) | `assets/web/crowd/man_clapping_static.glb` | CC0 1.0 (source) | 114,168 B | **Drop-in crowd figure** for front rows. 1,851 tris, no skin/anims, normalized to 1.70 m. |
-| 9 | "Man" by Quaternius — **baked static, idle** (from #3) | `assets/web/crowd/man_idle_static.glb` | CC0 1.0 (source) | 114,008 B | Drop-in neutral standing figure (marshal/crew/stand filler). 1,851 tris, normalized to 1.70 m. |
+| 1 | "Car" by Quaternius (`Cz6yDaUcM9`) — sedan | `public/assets/web/cars/59a67a6c-490e-472e-bae6-5a4d2541f1c7.glb` | CC0 1.0 | 164,752 B | **Best external car.** One background wreck only; not a player-car body. |
+| 2 | "Car" by Poly by Google (`75h3mi6uHuC`) | `public/assets/web/cars/0455317d-26c3-40cd-8a7d-de547ffdb9df.glb` | CC-BY 3.0 | 40,460 B | Static wreck prop at best. Overscaled ×~20, merged wheels, attribution required. |
+| 3 | "Man" by Quaternius (`HMnuH5geEG`) | `public/assets/web/crowd/3746be88-6799-4817-929b-6bc067c47caa.glb` | CC0 1.0 | 493,196 B | **Best-looking crowd figure, but SKINNED + animated.** Usable only after baking a pose to static in Blender. |
+| 4 | "Human V1" by Mike Chatterton (`6bpeYfAwKUp`) | `public/assets/web/crowd/8fb23ddc-3c78-4106-91ea-f5c3deb04245.glb` | CC-BY 3.0 | 73,448 B | **Best drop-in crowd person.** Static, recolorable materials; needs uniform rescale. |
+| 5 | "Wheels Stack" by Quaternius (`o1MJrkMUPN`) | `public/assets/web/props/a6ce9805-6de2-48e9-b435-69677938e011.glb` | CC0 1.0 | 69,320 B | **Top prop.** Direct upgrade of the procedural `tireStack()`; scale ×~1.7. |
+| 6 | "Traffic Barrier" by Quaternius (`cM3aJPU9NS`) | `public/assets/web/props/bb0861ab-63dd-4f72-8697-f75b8a2e3d93.glb` | CC0 1.0 | 25,904 B | Good cheap prop (A-frame barrier). New placement needed; 364 tris. |
+| 7 | "Sports Car" by Quaternius (`OyqKvX9xNh`) | `public/assets/web/cars/e6410e19-a88f-4158-bc91-c19fccf85028.glb` | CC0 1.0 | 171,300 B | Second wreck silhouette (orange wedge coupe). Same merged-body caveats as #1; not a player body. |
+| 8 | "Man" by Quaternius — **baked static, clapping** (from #3) | `public/assets/web/crowd/man_clapping_static.glb` | CC0 1.0 (source) | 114,168 B | **Drop-in crowd figure** for front rows. 1,851 tris, no skin/anims, normalized to 1.70 m. |
+| 9 | "Man" by Quaternius — **baked static, idle** (from #3) | `public/assets/web/crowd/man_idle_static.glb` | CC0 1.0 (source) | 114,008 B | Drop-in neutral standing figure (marshal/crew/stand filler). 1,851 tris, normalized to 1.70 m. |
 
 License verification: each Poly Pizza model page was fetched and shows the
 license badge/link quoted below (CC0 pages say "Public Domain (CC0)" linking
@@ -47,11 +47,11 @@ license badge/link quoted below (CC0 pages say "Public Domain (CC0)" linking
 
 ---
 
-## 1. "Car" — Quaternius (sedan) · `assets/web/cars/`
+## 1. "Car" — Quaternius (sedan) · `public/assets/web/cars/`
 
 - **Source page:** https://poly.pizza/m/Cz6yDaUcM9 (title "Car", tags #Sedan #Car, Aug 15 2021)
 - **Direct file:** https://static.poly.pizza/59a67a6c-490e-472e-bae6-5a4d2541f1c7.glb
-- **Local file:** `assets/web/cars/59a67a6c-490e-472e-bae6-5a4d2541f1c7.glb`
+- **Local file:** `public/assets/web/cars/59a67a6c-490e-472e-bae6-5a4d2541f1c7.glb`
 - **License:** CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/
   Attribution **not required**. Courtesy credit if listed: `"Car" by Quaternius, https://poly.pizza/m/Cz6yDaUcM9 (CC0)`
 - **Format:** GLB (glTF 2.0, generator `obj2gltf`), no textures, no skins, no animations
@@ -85,11 +85,11 @@ license badge/link quoted below (CC0 pages say "Public Domain (CC0)" linking
 - **Verdict:** Adopt candidate for a single scenery wreck. Procedural remains
   better for every drivable car.
 
-## 2. "Car" — Poly by Google · `assets/web/cars/`
+## 2. "Car" — Poly by Google · `public/assets/web/cars/`
 
 - **Source page:** https://poly.pizza/m/75h3mi6uHuC (title "Car", Oct 11 2017)
 - **Direct file:** https://static.poly.pizza/0455317d-26c3-40cd-8a7d-de547ffdb9df.glb
-- **Local file:** `assets/web/cars/0455317d-26c3-40cd-8a7d-de547ffdb9df.glb`
+- **Local file:** `public/assets/web/cars/0455317d-26c3-40cd-8a7d-de547ffdb9df.glb`
 - **License:** CC-BY 3.0 — https://creativecommons.org/licenses/by/3.0/
 - **Required attribution (exact line for in-game credits):**
   `"Car" by Poly by Google, https://poly.pizza/m/75h3mi6uHuC, licensed CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)`
@@ -113,11 +113,11 @@ license badge/link quoted below (CC0 pages say "Public Domain (CC0)" linking
   Quaternius sedan (asset #1) does not. On every integration axis it loses to #1.
 - **Verdict:** Weak candidate. Keep downloaded for comparison; do not adopt over #1.
 
-## 3. "Man" — Quaternius · `assets/web/crowd/` ⚠️ RIGGED/SKINNED
+## 3. "Man" — Quaternius · `public/assets/web/crowd/` ⚠️ RIGGED/SKINNED
 
 - **Source page:** https://poly.pizza/m/HMnuH5geEG (title "Man", category People & Characters / Animated, Aug 24 2021)
 - **Direct file:** https://static.poly.pizza/3746be88-6799-4817-929b-6bc067c47caa.glb
-- **Local file:** `assets/web/crowd/3746be88-6799-4817-929b-6bc067c47caa.glb`
+- **Local file:** `public/assets/web/crowd/3746be88-6799-4817-929b-6bc067c47caa.glb`
 - **License:** CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/
   Attribution **not required**. Courtesy credit: `"Man" by Quaternius, https://poly.pizza/m/HMnuH5geEG (CC0)`
 - **Format:** GLB (glTF 2.0, generator `FBX2glTF v0.9.7`), no textures
@@ -152,12 +152,12 @@ license badge/link quoted below (CC0 pages say "Public Domain (CC0)" linking
   now been done** — static clapping/idle derivatives are §8–§9 below
   (`tools/blender/bake_man.py`); this rigged original is kept as the source.
 
-## 4. "Human V1" — Mike Chatterton · `assets/web/crowd/`
+## 4. "Human V1" — Mike Chatterton · `public/assets/web/crowd/`
 
 - **Source page:** https://poly.pizza/m/6bpeYfAwKUp (title "Human V1", Mar 2 2018,
   author description: "A simple low poly human, made in blender")
 - **Direct file:** https://static.poly.pizza/8fb23ddc-3c78-4106-91ea-f5c3deb04245.glb
-- **Local file:** `assets/web/crowd/8fb23ddc-3c78-4106-91ea-f5c3deb04245.glb`
+- **Local file:** `public/assets/web/crowd/8fb23ddc-3c78-4106-91ea-f5c3deb04245.glb`
 - **License:** CC-BY 3.0 — https://creativecommons.org/licenses/by/3.0/
 - **Required attribution (exact line for in-game credits):**
   `"Human V1" by Mike Chatterton, https://poly.pizza/m/6bpeYfAwKUp, licensed CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)`
@@ -180,14 +180,14 @@ license badge/link quoted below (CC0 pages say "Public Domain (CC0)" linking
   crowd (1,298 tris × 144 figures ≈ 187k tris if used for the whole stand —
   trivial for modern GPUs, but pointless vs the existing chunk, see verdict).
 - **Verdict:** Best **drop-in** crowd asset. For the mass grandstand, the existing
-  procedural chunk (`assets/crowd/crowd_chunk.glb`, 48 varied figures/chunk from
+  procedural chunk (`public/assets/crowd/crowd_chunk.glb`, 48 varied figures/chunk from
   `tools/blender/make_crowd.py`) is still better; use this for foreground figures.
 
-## 5. "Wheels Stack" — Quaternius · `assets/web/props/`
+## 5. "Wheels Stack" — Quaternius · `public/assets/web/props/`
 
 - **Source page:** https://poly.pizza/m/o1MJrkMUPN (title "Wheels Stack", Mar 17 2024)
 - **Direct file:** https://static.poly.pizza/a6ce9805-6de2-48e9-b435-69677938e011.glb
-- **Local file:** `assets/web/props/a6ce9805-6de2-48e9-b435-69677938e011.glb`
+- **Local file:** `public/assets/web/props/a6ce9805-6de2-48e9-b435-69677938e011.glb`
 - **License:** CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/
   Attribution **not required**. Courtesy credit: `"Wheels Stack" by Quaternius, https://poly.pizza/m/o1MJrkMUPN (CC0)`
 - **Format:** GLB (glTF 2.0, generator `FBX2glTF v0.9.7`), 1 embedded 512×512 PNG
@@ -210,12 +210,12 @@ license badge/link quoted below (CC0 pages say "Public Domain (CC0)" linking
   world size, and bake the ×1.7 into the mesh or the placement transform.
 - **Verdict:** Top prop. Cheapest meaningful visual upgrade found.
 
-## 6. "Traffic Barrier" — Quaternius · `assets/web/props/`
+## 6. "Traffic Barrier" — Quaternius · `public/assets/web/props/`
 
 - **Source page:** https://poly.pizza/m/cM3aJPU9NS (title "Traffic Barrier", Mar 17 2024;
   a second same-title CC0 entry exists at `nugx3heueH`, 43,984 B — not downloaded)
 - **Direct file:** https://static.poly.pizza/bb0861ab-63dd-4f72-8697-f75b8a2e3d93.glb
-- **Local file:** `assets/web/props/bb0861ab-63dd-4f72-8697-f75b8a2e3d93.glb`
+- **Local file:** `public/assets/web/props/bb0861ab-63dd-4f72-8697-f75b8a2e3d93.glb`
 - **License:** CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/
   Attribution **not required**. Courtesy credit: `"Traffic Barrier" by Quaternius, https://poly.pizza/m/cM3aJPU9NS (CC0)`
 - **Format:** GLB (glTF 2.0, generator `FBX2glTF v0.9.7`), 1 embedded 512×512 PNG
@@ -238,13 +238,13 @@ license badge/link quoted below (CC0 pages say "Public Domain (CC0)" linking
 
 ---
 
-## 7. "Sports Car" — Quaternius · `assets/web/cars/` (follow-up download)
+## 7. "Sports Car" — Quaternius · `public/assets/web/cars/` (follow-up download)
 
 - **Source page:** https://poly.pizza/m/OyqKvX9xNh (title "Sports Car", tags #Car #Vehicle, Aug 15 2021;
   CC0 badge re-verified on the page before downloading. Also listed in the CC0
   Cars Bundle https://poly.pizza/bundle/Cars-Bundle-FE5IWe6OMk)
 - **Direct file:** https://static.poly.pizza/e6410e19-a88f-4158-bc91-c19fccf85028.glb
-- **Local file:** `assets/web/cars/e6410e19-a88f-4158-bc91-c19fccf85028.glb`
+- **Local file:** `public/assets/web/cars/e6410e19-a88f-4158-bc91-c19fccf85028.glb`
 - **License:** CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/
   Attribution **not required**. Courtesy credit if listed: `"Sports Car" by Quaternius, https://poly.pizza/m/OyqKvX9xNh (CC0)`
 - **Format:** GLB (glTF 2.0, generator `obj2gltf`), no textures, no skins, no animations
@@ -282,13 +282,13 @@ license badge/link quoted below (CC0 pages say "Public Domain (CC0)" linking
 - **Verdict:** Worth keeping as the second scenery-wreck candidate. Procedural
   still wins for every drivable body.
 
-## 8. "Man" — Quaternius, baked static (clapping) · `assets/web/crowd/`
+## 8. "Man" — Quaternius, baked static (clapping) · `public/assets/web/crowd/`
 
 Derivative of asset #3 (rigged source kept unchanged at
-`assets/web/crowd/3746be88-6799-4817-929b-6bc067c47caa.glb`).
+`public/assets/web/crowd/3746be88-6799-4817-929b-6bc067c47caa.glb`).
 
 - **Source:** https://poly.pizza/m/HMnuH5geEG — `"Man" by Quaternius` (CC0)
-- **Local file:** `assets/web/crowd/man_clapping_static.glb`
+- **Local file:** `public/assets/web/crowd/man_clapping_static.glb`
 - **License:** CC0 1.0 Universal (source license) — https://creativecommons.org/publicdomain/zero/1.0/
   Attribution **not required**. Courtesy credit: `"Man" by Quaternius, https://poly.pizza/m/HMnuH5geEG (CC0)`
 - **Bake method:** `tools/blender/bake_man.py` (Blender 5.3.1 headless):
@@ -321,13 +321,13 @@ Derivative of asset #3 (rigged source kept unchanged at
   wanted. Heavier per figure than Human V1 (#4: 1,298 tris) — use where the
   added face/hair detail is visible (front row), not for all 144 stand figures.
 
-## 9. "Man" — Quaternius, baked static (idle) · `assets/web/crowd/`
+## 9. "Man" — Quaternius, baked static (idle) · `public/assets/web/crowd/`
 
 Same source, license and bake pipeline as §8 (`tools/blender/bake_man.py`),
 pose `HumanArmature|Man_Idle`.
 
 - **Source:** https://poly.pizza/m/HMnuH5geEG — `"Man" by Quaternius` (CC0)
-- **Local file:** `assets/web/crowd/man_idle_static.glb`
+- **Local file:** `public/assets/web/crowd/man_idle_static.glb`
 - **License:** CC0 1.0 Universal (source license) — https://creativecommons.org/publicdomain/zero/1.0/
   Attribution **not required**. Courtesy credit: `"Man" by Quaternius, https://poly.pizza/m/HMnuH5geEG (CC0)`
 - **Bake specifics:** action `HumanArmature|Man_Idle` frames **0..100 → frame 40
@@ -397,7 +397,7 @@ assets win only as **one-off scenery**.
    "Human V1" (#4, CC-BY 3.0) — lighter (1,298 vs 1,851 tris) and static as
    shipped, but faceless; rescale ×0.145 and recolour per clone for
    marshal/crew slots. **For the mass grandstand, keep the existing
-   procedural chunk** (`assets/crowd/crowd_chunk.glb`): 48 varied figures per
+   procedural chunk** (`public/assets/crowd/crowd_chunk.glb`): 48 varied figures per
    chunk already beats any single-pose clone army.
 3. **Top prop: "Wheels Stack" by Quaternius (#5, CC0)** — drop-in upgrade for
    the procedural `tireStack()` at ×~1.7 scale; treaded, slightly askew stack
@@ -442,7 +442,7 @@ Optional courtesy (CC0 — not required, listed for completeness):
 
 ---
 
-## 10. Crash samples — wired in (`assets/audio/`)
+## 10. Crash samples — wired in (`public/assets/audio/`)
 
 Recorded impact sounds played by `src/audio/audioEngine.js` (random variant per
 hit, pitch/gain jitter, through the existing distance/pan/limiter chain, over a
@@ -450,18 +450,18 @@ quiet synthesized sub-thump). Until a sample finishes decoding — or if loading
 fails — the synthesized impact layers play instead, so audio always works.
 Engine/skid/crowd/horn/click/cheer remain synthesized. All sources are CC0
 (attribution not required; courtesy credits under "Optional courtesy" below).
-Original downloads are kept unmodified in `assets/web/audio/`; the shipped cuts
+Original downloads are kept unmodified in `public/assets/web/audio/`; the shipped cuts
 are produced by `tools/audio/prep_samples.py` (ffmpeg trim + loudnorm to
 −16 LUFS, 44.1 kHz stereo MP3 128k) — re-running it regenerates them.
 
 | # | Title — Author | Source page | Original in repo | License | Processed file (size, SHA-256) |
 |---|---|---|---|---|---|
-| 10a | "Car Crash" — squareal | https://freesound.org/people/squareal/sounds/237375/ | `assets/web/audio/crash-237375-squareal-car-crash-hq.mp3` (cropped 0.35–2.0 s) | CC0 1.0 | `assets/audio/crash-01.mp3` (27,629 B, `45678da8…07493`) |
-| 10b | "Car Crash (with Glass)" — magnuswaker | https://freesound.org/people/magnuswaker/sounds/592388/ | `assets/web/audio/crash-592388-magnuswaker-car-crash-with-glass-hq.mp3` (0–2.1 s) | CC0 1.0 | `assets/audio/crash-02.mp3` (34,734 B, `f07fa97c…c7`) |
-| 10c | "metal crash.wav" — AuDRoger | https://freesound.org/people/AuDRoger/sounds/471190/ | `assets/web/audio/crash-471190-audroger-metal-crash-hq.mp3` (0.10–0.55 s; played for soft hits) | CC0 1.0 | `assets/audio/crash-light.mp3` (8,403 B, `7e92cece…85b8`) |
-| 10d | "Door Slam.wav" — evisneffo | https://freesound.org/people/evisneffo/sounds/66964/ | `assets/web/audio/thud-66964-evisneffo-door-slam-hq.mp3` (from 0.20 s) | CC0 1.0 | `assets/audio/thud-01.mp3` (13,418 B, `24b10089…eebd`) |
-| 10e | "Door Slam - No Reverb.wav" — adriann | https://freesound.org/people/adriann/sounds/440261/ | `assets/web/audio/thud-440261-adriann-door-slam-no-reverb-hq.mp3` (0.12–0.97 s) | CC0 1.0 | `assets/audio/thud-02.mp3` (14,672 B, `a2b185b8…1649`) |
-| 10f | "glass-shattering_05.ogg" — C_Rogers | https://freesound.org/people/C_Rogers/sounds/203377/ | `assets/web/audio/glass-203377-crogers-glass-shattering-05-hq.mp3` (untrimmed) | CC0 1.0 | `assets/audio/glass-01.mp3` (14,254 B, `bd1801f3…061f`) |
+| 10a | "Car Crash" — squareal | https://freesound.org/people/squareal/sounds/237375/ | `public/assets/web/audio/crash-237375-squareal-car-crash-hq.mp3` (cropped 0.35–2.0 s) | CC0 1.0 | `public/assets/audio/crash-01.mp3` (27,629 B, `45678da8…07493`) |
+| 10b | "Car Crash (with Glass)" — magnuswaker | https://freesound.org/people/magnuswaker/sounds/592388/ | `public/assets/web/audio/crash-592388-magnuswaker-car-crash-with-glass-hq.mp3` (0–2.1 s) | CC0 1.0 | `public/assets/audio/crash-02.mp3` (34,734 B, `f07fa97c…c7`) |
+| 10c | "metal crash.wav" — AuDRoger | https://freesound.org/people/AuDRoger/sounds/471190/ | `public/assets/web/audio/crash-471190-audroger-metal-crash-hq.mp3` (0.10–0.55 s; played for soft hits) | CC0 1.0 | `public/assets/audio/crash-light.mp3` (8,403 B, `7e92cece…85b8`) |
+| 10d | "Door Slam.wav" — evisneffo | https://freesound.org/people/evisneffo/sounds/66964/ | `public/assets/web/audio/thud-66964-evisneffo-door-slam-hq.mp3` (from 0.20 s) | CC0 1.0 | `public/assets/audio/thud-01.mp3` (13,418 B, `24b10089…eebd`) |
+| 10e | "Door Slam - No Reverb.wav" — adriann | https://freesound.org/people/adriann/sounds/440261/ | `public/assets/web/audio/thud-440261-adriann-door-slam-no-reverb-hq.mp3` (0.12–0.97 s) | CC0 1.0 | `public/assets/audio/thud-02.mp3` (14,672 B, `a2b185b8…1649`) |
+| 10f | "glass-shattering_05.ogg" — C_Rogers | https://freesound.org/people/C_Rogers/sounds/203377/ | `public/assets/web/audio/glass-203377-crogers-glass-shattering-05-hq.mp3` (untrimmed) | CC0 1.0 | `public/assets/audio/glass-01.mp3` (14,254 B, `bd1801f3…061f`) |
 
 Direct files (Freesound HQ previews of the same CC0 works; originals need a
 free Freesound login, previews do not):

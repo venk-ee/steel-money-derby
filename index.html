@@ -264,7 +264,7 @@
 <div id="sceneWrap"></div>
 <div id="vignette"></div>
 <div id="dmgFlash"></div>
-<div id="loadFail" class="hidden">Still loading. Check your connection — Three.js and cannon-es load from a CDN.</div>
+<div id="loadFail" class="hidden">Still loading — if this stays, reload the page.</div>
 
 <section id="garageUI">
   <header id="topBar">
@@ -425,20 +425,12 @@
 
 <div id="toast"></div>
 
-<script type="importmap">
-{"imports":{
-  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
-  "cannon-es":"https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"
-}}
-</script>
-
 <script>
 setTimeout(function () {
   var el = document.getElementById('loadFail');
   if (!window.__gameBooted && el) el.classList.remove('hidden');
 }, 8000);
 </script>
-<script type="module" src="./src/main.js"></script>
+<script type="module" src="/src/main.ts"></script>
 </body>
 </html>
