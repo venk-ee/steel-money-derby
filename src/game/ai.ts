@@ -17,6 +17,11 @@ const STEER_REF=.55; // rad. Near the low-speed end of applyDrive's maxSteer ler
 const RACK_RATE=2.2; // rad/s road-wheel rack rate × skill; divided by STEER_REF for normalised-input units (§4)
 const RESPONSE_T=.35; // s. Baseline reaction-time budget; per-car tResp = RESPONSE_T/skill (§1,§3)
 const INTERCEPT_MAX_T=2.5; // s. Horizon clamp for intercept lead time (~50 m at 20 m/s in the 84×58 m arena) (§2)
+const REV_WATCH_SPEED=-1.5; // m/s. Longitudinal speed below this counts as reversing for the watchdog accumulator
+const REV_WATCH_TIME=3.0; // s. Leaky-accumulator threshold: sustained reversing past this means escape/reverse is in a limit cycle
+const REV_WATCH_BURST_T=.8; // s. Forced forward burst length when the watchdog fires (counts once reverse speed is killed; capped below)
+const REV_WATCH_BURST_MAX=2.5; // s. Hard cap on total burst duration, including the deceleration phase
+const _revWatch=new WeakMap<Car,{revT:number;burstT:number;burstAge:number}>(); // per-car watchdog state (no Car fields needed; GC'd with the car)
 function pickAITarget(car: Car): Car | null {
   const alive=S.cars.filter(c=>c!==car&&c.alive);
   if(!alive.length) return null;
@@ -136,6 +141,18 @@ export function updateAI(car: Car,dt: number): void {
   const aLatMax=mu*GRAVITY*FRICTION_UTIL; // m/s². One friction budget shared by cornering (a_lat=v²κ) and braking (d=v²/(2a))
   frontVector(car,_fv); _fv.y=0; _fv.normalize();
   _lv.crossVectors(UP, _fv); // left of the car (for fwd=-Z this is -X)
+  // reverse watchdog: leaky accumulator on longitudinal speed (same definition as car.fwdSpeed in vehicles.ts)
+  let watch=_revWatch.get(car);
+  if(!watch){ watch={revT:0,burstT:0,burstAge:0}; _revWatch.set(car,watch); }
+  const fwdSpeed=car.body.velocity.x*_fv.x+car.body.velocity.z*_fv.z;
+  watch.revT=clamp(watch.revT+dt*(fwdSpeed<REV_WATCH_SPEED?1:-2),0,REV_WATCH_TIME);
+  let fwdBurst=watch.burstT>0;
+  if(!fwdBurst&&watch.revT>=REV_WATCH_TIME){
+    // sustained reversing: reverse-steer is rotating the nose away from the target, so "target behind" never clears.
+    // Break the cycle: reset the accumulator, force a forward burst (below), and retarget next frame.
+    watch.revT=0; watch.burstT=REV_WATCH_BURST_T; watch.burstAge=0; fwdBurst=true;
+    car.aiTimer=0; car.reverseT=0; car.escapeT=0; car.lowSpeedT=0;
+  }
   // Neighbour scan (no allocation): nearest car, nearest non-target in the forward cone, side counts within 6.5 m,
   // continuous separation offsets, and worst braking ratio vs non-targets (§3)
   let nbDx=0,nbDz=0,nbD2=Infinity,coneD2=Infinity,leftCount=0,rightCount=0;
@@ -206,12 +223,19 @@ export function updateAI(car: Car,dt: number): void {
   // escape state: expiry first, then stuck timer (paused in cooldown so it cannot re-arm), then trigger
   if(car.escapeCd>0) car.escapeCd-=dt;
   let escaping=false;
-  if(car.escapeT>0){
+  if(fwdBurst){
+    // A flat .8s expires mid-deceleration at audit speeds (2.5–6.2 m/s), ending the burst still reversing with the nose unmoved:
+    // count the .8s only once reverse speed is killed, hard-capped so external pushes cannot extend it indefinitely.
+    watch.burstAge+=dt;
+    if(fwdSpeed>REV_WATCH_SPEED) watch.burstT=Math.max(0,watch.burstT-dt);
+    if(watch.burstAge>=REV_WATCH_BURST_MAX) watch.burstT=0;
+  } // burst decision below still applies this frame
+  else if(car.escapeT>0){
     car.escapeT-=dt;
     if(car.escapeT<=0||speed>4){ car.escapeT=0; car.escapeCd=1.2; car.lowSpeedT=0; car.aiTimer=0; } // cooled down, force retarget
     else escaping=true;
   }
-  if(!escaping){
+  if(!fwdBurst&&!escaping){
     if(speed<1.4){ if(car.escapeCd<=0) car.lowSpeedT+=dt; }
     else if(speed>2.5){
       car.lowSpeedT=0;
@@ -230,8 +254,10 @@ export function updateAI(car: Car,dt: number): void {
       escaping=true;
     }
   }
-  if(!escaping&&speed<1.3&&Math.abs(signed)>1.2) car.reverseT=Math.max(car.reverseT,.7);
-  if(escaping){
+  if(!fwdBurst&&!escaping&&speed<1.3&&Math.abs(signed)>1.2) car.reverseT=Math.max(car.reverseT,.7);
+  if(fwdBurst){
+    throttle=1; // forced forward burst supersedes escape/reverse: pursuit steer above drives the nose around toward the target
+  } else if(escaping){
     throttle=-.9;
     steer=-car.escapeSide*.9; // reversing inverts nose response, so opposite wheel sign swings nose to escapeSide
   } else if(car.reverseT>0){
@@ -252,8 +278,8 @@ export function updateAI(car: Car,dt: number): void {
     if(dist>7&&dist<20&&Math.abs(signed)<.35+.15*ramp&&speed<=vAllow&&car.boost>35-20*ramp&&car.personality!=='survivor'){ boosting=true; car.boost=clamp(car.boost-dt*26,0,100); } // no boost past the cornering limit
   }
   // Damaged survivors hang back (cf. target/centre logic above); reverse escape stays full.
-  if(car.personality==='survivor'&&car.damage>55&&throttle>0) throttle*=.8;
-  if(throttle>0) throttle=clamp(throttle*(1+.15*ramp)*car.skill,0,1); // skill caps max pace; late push, capped at full throttle
+  if(!fwdBurst&&car.personality==='survivor'&&car.damage>55&&throttle>0) throttle*=.8;
+  if(!fwdBurst&&throttle>0) throttle=clamp(throttle*(1+.15*ramp)*car.skill,0,1); // skill caps max pace; late push, capped at full throttle (burst stays at +1)
   if(!escaping) steer=clamp(steer*(0.75+0.3*car.skill),-1,1); // worse drivers understeer; escape steering untouched
   // rack rate limit (§4): Δsteer ≤ RACK_RATE·skill·dt/STEER_REF input-units/frame (dt is sim-time, clamped in main.ts); escape bypasses and reseeds tracker
   if(escaping){ car._steerSm=steer; }
