@@ -15,6 +15,8 @@ export interface CollideEventLike {
 }
 const _cp=new THREE.Vector3(), _wv=new THREE.Vector3(), _vl=new THREE.Vector3(), _al=new THREE.Vector3(), _nl=new THREE.Vector3(), _nq=new THREE.Quaternion(), _dp=new THREE.Vector3();
 const _wheelPos=[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()];
+// Wall-clock pair cooldown for non-racing modes only (see handleCollision).
+const wallHitAt=new Map<string,number>();
 // Stereo pan from a world position relative to the player car's heading (close
 // enough for chase/orbit cameras, and damage.ts has no camera reference); 0
 // when there is no player car or the position coincides with it.
@@ -126,12 +128,25 @@ export function updateDebrisInteractions(cars: Car[]): void{
 export function handleCollision(car: Car,e: CollideEventLike): void{
   const impact=Math.abs(e.contact.getImpactVelocityAlongNormal());
   if(impact<1.7) return; // threshold first, so taps don't burn the pair cooldown
-  const now=performance.now();
   const other=e.body;
   const otherCar=((other as unknown as { userData?: { car?: Car } }).userData?.car)||null;
   const key=otherCar?Math.min(car.id,otherCar.id)+':'+Math.max(car.id,otherCar.id):car.id+':'+other.id;
-  if(now-(S.hitCooldowns.get(key)||0)<150) return;
-  S.hitCooldowns.set(key,now);
+  // Cooldown keys on sim time (S.raceTime, seconds), not wall clock: at low fps
+  // or timeScale>1 a 150 ms wall window can expire within ~0.1 sim-seconds and
+  // let the same pair double-dip. Undefined = never hit (raceTime starts at 0).
+  // Outside racing raceTime is frozen, so the sparks/sound-only path keeps a
+  // separate wall-clock throttle instead of never expiring.
+  if(S.mode==='racing'){
+    const lastHit=S.hitCooldowns.get(key);
+    if(lastHit!==undefined&&S.raceTime-lastHit<0.15) return;
+    S.hitCooldowns.set(key,S.raceTime);
+  } else {
+    const nowS=performance.now()/1000;
+    const lastWall=wallHitAt.get(key);
+    if(lastWall!==undefined&&nowS-lastWall<0.15) return;
+    wallHitAt.set(key,nowS);
+    if(wallHitAt.size>512) wallHitAt.clear();
+  }
   const c=e.contact;
   let px: number,py: number,pz: number;
   if(c.bi===car.body){ px=car.body.position.x+c.ri.x; py=car.body.position.y+c.ri.y; pz=car.body.position.z+c.ri.z; }
@@ -181,10 +196,11 @@ export function handleCollision(car: Car,e: CollideEventLike): void{
   victim.lastImpactNormal=_nl.set(c.ni.x*ns,c.ni.y*ns,c.ni.z*ns).applyQuaternion(_nq).normalize().clone();
   victim.lastImpactMag=impact;
   victim.lastAttacker=attacker; // deformCar reads this for reduced mass (null = wall hit)
-  // dmg grows as impact^1.5; mass ratio is sqrt-clamped (.78-1.3) so mismatches matter without one-shotting.
+  // dmg grows as impact^1.5 (base capped at 40, binds at ~21.5 m/s so routine
+  // high-speed hits keep scaling with KE); mass ratio is sqrt-clamped (.78-1.3).
   const massF=attacker ? clamp(Math.sqrt((attacker.stats.physicsMass||150)/(victim.stats.physicsMass||150)),.78,1.3) : 1;
   const victimArmorF=clamp(1.18 - victim.stats.armor/170,.52,1.05);
-  let dmg=Math.min(.4*impact**1.5,24)*mult*victimArmorF*(victim.stats.prot||1)*massF*(lastHitZone==='rear'?.85:1);
+  let dmg=Math.min(.4*impact**1.5,40)*mult*victimArmorF*(victim.stats.prot||1)*massF*(lastHitZone==='rear'?.85:1);
   if(!victim.alive) dmg*=.25;
   victim.damage=clamp(victim.damage+dmg,0,100);
   victim.engineCond=clamp(victim.engineCond-dmg*(lastHitZone==='front'?1.25:lastHitZone==='rear'?.45:.55),0,100);
