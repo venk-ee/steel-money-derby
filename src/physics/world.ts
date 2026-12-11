@@ -15,7 +15,8 @@ export function createWorld(): void{
   const groundMaterial=new CANNON.Material('ground'); S.phys.ground=groundMaterial;
   const chassisMaterial=new CANNON.Material('chassis'); S.phys.chassis=chassisMaterial;
   const wallMaterial=new CANNON.Material('wall'); S.phys.wall=wallMaterial;
-  world.addContactMaterial(new CANNON.ContactMaterial(groundMaterial,chassisMaterial,{friction:.45,restitution:.12,contactEquationStiffness:1e6}));
+  // Mud grips and absorbs: high friction, almost no bounce.
+  world.addContactMaterial(new CANNON.ContactMaterial(groundMaterial,chassisMaterial,{friction:.9,restitution:.03,contactEquationStiffness:1e6}));
   world.addContactMaterial(new CANNON.ContactMaterial(chassisMaterial,chassisMaterial,{friction:.08,restitution:.3,contactEquationStiffness:1e6}));
   world.addContactMaterial(new CANNON.ContactMaterial(wallMaterial,chassisMaterial,{friction:.15,restitution:.4,contactEquationStiffness:1e6}));
   world.defaultContactMaterial.contactEquationStiffness=1e6;

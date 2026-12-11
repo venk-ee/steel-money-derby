@@ -103,7 +103,7 @@ export function updateDebrisInteractions(cars: Car[]): void{
         if(dd<bestD){ bestD=dd; bestI=i; }
       }
       if(bestI<0) return;
-      kickDebris(d,vel.x*.55,rand(1.4,2.8),vel.z*.55);
+      kickDebris(d,vel.x*.35,rand(.4,1.0),vel.z*.35);
       spawnDust(p,vel.x*.2,vel.z*.2,2);
       if(speed<4||S.raceTime<(car._debrisReadyAt||0)) return; // slow crawl: pushed flat, no bite
       car._debrisReadyAt=S.raceTime+.9;

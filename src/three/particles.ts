@@ -60,7 +60,7 @@ export function forEachLiveDebris(fn: (d: DebrisChunk) => void){
 export function kickDebris(d: DebrisChunk,vx: number,vy: number,vz: number){
   d.vel.set(vx,vy,vz);
   d.ang.set(rand(-9,9),rand(-9,9),rand(-9,9));
-  d.squash=.55; d.hit=true; d.life=Math.min(d.life,.85);
+  d.squash=.32; d.hit=true; d.life=Math.min(d.life,.7);
 }
 export function spawnDebris(p: THREE.Vector3,count: number,power = 5){
   let spawned=0;
@@ -103,10 +103,15 @@ export function updateParticles(dt: number){
     if(d.life<=0){ d.mesh.visible=false; continue; }
     d.vel.y-=12*dt;
     d.mesh.position.addScaledVector(d.vel,dt);
-    if(d.mesh.position.y<.06){
-      d.mesh.position.y=.06;
-      if(d.vel.y<-1.2) d.squash=Math.max(.55,d.squash*.8); // bent metal folds a little on landing, never bounces like stone
-      d.vel.y*=-.16; d.vel.x*=.55; d.vel.z*=.55; d.ang.multiplyScalar(.45);
+    if(d.mesh.position.y<.035){
+      d.mesh.position.y=.035; // half-sunk in the mud
+      if(d.vel.y<-1.2){ // hard touchdown: fold flat and puff dust, no bounce
+        d.squash=Math.max(.38,d.squash*.75);
+        spawnDust(d.mesh.position,d.vel.x*.2,d.vel.z*.2,2);
+      }
+      d.vel.y=0;
+      const fr=Math.max(0,1-7*dt); // mud friction while grounded
+      d.vel.x*=fr; d.vel.z*=fr; d.ang.multiplyScalar(fr);
     }
     d.mesh.rotation.x+=d.ang.x*dt; d.mesh.rotation.y+=d.ang.y*dt; d.mesh.rotation.z+=d.ang.z*dt;
     const shrink=d.life<.4?Math.max(d.life/.4,.001):1;

@@ -67,6 +67,8 @@ export function frontVector(car: Car,out: THREE.Vector3): THREE.Vector3{
   return out;
 }
 const _fv=new THREE.Vector3();
+const _mudForce=new CANNON.Vec3();
+const _mudCenter=new CANNON.Vec3(0,0,0);
 
 export function resetCarUpright(car: Car): void{
   const f=frontVector(car,new THREE.Vector3()); f.y=0;
@@ -96,6 +98,14 @@ export function applyDrive(car: Car,throttle: number,steer: number,brake: boolea
   }
   for(let i=0;i<4;i++) v.applyEngineForce(0,i);
   if(car.alive) car.stats.driven.forEach(i=>v.applyEngineForce(force,i));
+  // mud drag: grounded cars bleed speed, stronger feel of heavy ground
+  if(v.numWheelsOnGround>0){
+    const vel=car.body.velocity, mass=car.body.mass;
+    if(Number.isFinite(vel.x)&&Number.isFinite(vel.z)&&Number.isFinite(mass)&&mass>0){
+      _mudForce.set(-vel.x*mass*.10,0,-vel.z*mass*.10);
+      car.body.applyForce(_mudForce,_mudCenter);
+    }
+  }
   // steering, less lock at speed; bent tires pull the car
   let maxSteer=lerp(.62,.17,clamp(Math.abs(fwdSpeed)/26,0,1));
   if((pd&&pd.nose>55)||(car.lastHitZone==='front'&&car.damage>55)) maxSteer*=.8; // bent steering after heavy nose damage
