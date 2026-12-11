@@ -114,10 +114,18 @@ function interpY(pts: number[][],z: number){
   for(let i=1;i<pts.length;i++) if(z<=pts[i][0]){ const [z0,y0]=pts[i-1],[z1,y1]=pts[i]; return y0+(y1-y0)*(z-z0)/Math.max(1e-6,z1-z0); }
   return pts[pts.length-1][1];
 }
+// Point at distance d from a toward b (used to inset shape corners for quadratic rounding:
+// the corner itself becomes the control point, so endpoints/extremes stay put).
+function insetPt(a: [number,number],b: [number,number],d: number): [number,number]{
+  const dx=b[0]-a[0], dy=b[1]-a[1], l=Math.hypot(dx,dy)||1;
+  return [a[0]+dx/l*d,a[1]+dy/l*d];
+}
 // Shape space is (s=-Z front-positive, Y); rotateY(90deg) maps s->world -Z and extrusion -> world X.
+// bevelSegments=4 keeps the rolled edge highlight smooth (2 steps read as facets); curveSegments=32
+// subdivides profile curves so flat-shaded sidewall facets along the silhouette don't band.
 function extrudeProfile(shape: THREE.Shape,totalWidth: number,mat: THREE.Material,bevT = .03,bevS = .02,parent: THREE.Object3D | null = null){
   const depth=Math.max(.01,totalWidth-bevT*2);
-  const geo=new THREE.ExtrudeGeometry(shape,{depth,steps:PANEL_EXTRUDE_STEPS,bevelEnabled:true,bevelThickness:bevT,bevelSize:bevS,bevelSegments:2,curveSegments:16});
+  const geo=new THREE.ExtrudeGeometry(shape,{depth,steps:PANEL_EXTRUDE_STEPS,bevelEnabled:true,bevelThickness:bevT,bevelSize:bevS,bevelSegments:4,curveSegments:32});
   geo.computeBoundingBox();
   const bb=geo.boundingBox!;
   geo.translate(0,0,-(bb.min.z+bb.max.z)/2);
@@ -133,7 +141,7 @@ export function buildCarMesh(c: CarConfig, _opts={}): BuiltCar{
   const len=b.len, wid=b.width, cabH=b.cabH;
   const wheelbase=len*.62, track=wid-.12, wr=TIRES[c.tires].radius;
   const wheelY=-.36+wr*.4, bottomY=-.30;
-  const archR=wr+.13, archTopY=wheelY+archR; // bevel shrinks the cut by ~bevS, leaving ~wr+.11
+  const archR=wr+.13, archTopY=wheelY+archR; // bevel shrinks the cut by ~bevS (.03 on lower body), leaving ~wr+.10 clearance (keep >= ~wr+.07)
   const frontPeakY=Math.max(P.cowlY-.02,archTopY+.045), rearDeckY=Math.max(P.deckY+.01,archTopY+.02);
   const peakZ=-(wheelbase/2+.25), noseTopZ=-len/2+.38, tailTopZ=len/2-.38;
   const hoodTopAt=(()=>{ const pts=[[noseTopZ,P.noseY+.05],[peakZ,frontPeakY],[P.bf,P.cowlY]]; return (z: number)=>interpY(pts,z); })();
@@ -188,8 +196,8 @@ export function buildCarMesh(c: CarConfig, _opts={}): BuiltCar{
   shp.quadraticCurveTo(sFrontCorner+.07,bottomY+.05,len/2-.03,P.noseY-.15);
   shp.quadraticCurveTo(len/2+.02,P.noseY-.01,len/2-.13,P.noseY+.045);
   shp.quadraticCurveTo(len/2-.25,P.noseY+.06,sNose,P.noseY+.05);
-  const lower=registerDeformable(extrudeProfile(shp,wid*.92,paint,.035,.02,bodyG));
-  box(wid*.84,.13,Math.max(.4,wheelbase-2*archR-.12),darkTrimMat,0,-.27,0,bodyG); // rocker shadow pan
+  const lower=registerDeformable(extrudeProfile(shp,wid*.92,paint,.0525,.03,bodyG));
+  roundedBox(wid*.84,.13,Math.max(.4,wheelbase-2*archR-.12),.03,darkTrimMat,0,-.27,0,bodyG); // rocker shadow pan
 
   // Dark arch liners just inside the cutouts so the wells don't show body paint.
   const linerGeo=new THREE.CylinderGeometry(archR-.015,archR-.015,wid*.84,20,1,true,0,Math.PI);
@@ -205,25 +213,34 @@ export function buildCarMesh(c: CarConfig, _opts={}): BuiltCar{
   // Fastback/hatch glass runs down to the deck; other bodies end at the beltline.
   const rearGlassY=(c.body==='muscle'||c.body==='compact')?Math.min(P.beltY-.02,deckTopAt(P.br)+.06):P.beltY-.015;
   const band=new THREE.Shape();
-  band.moveTo(-P.bf+.10,bandBottomY);
-  band.lineTo(-P.bf,P.beltY+.01);
-  band.lineTo(-P.br,rearGlassY+.015);
-  band.lineTo(-P.br-.03,bandBottomY);
+  const bTF:[number,number]=[-P.bf,P.beltY+.01], bTR:[number,number]=[-P.br,rearGlassY+.015];
+  const bFB:[number,number]=[-P.bf+.10,bandBottomY], bRB:[number,number]=[-P.br-.03,bandBottomY];
+  band.moveTo(...bFB);
+  band.lineTo(...insetPt(bTF,bFB,.055)); // front edge up to just below the beltline corner
+  band.quadraticCurveTo(bTF[0],bTF[1],...insetPt(bTF,bTR,.06)); // rounded beltline corners (corner = control)
+  band.lineTo(...insetPt(bTR,bTF,.06));
+  band.quadraticCurveTo(bTR[0],bTR[1],...insetPt(bTR,bRB,.055));
+  band.lineTo(...bRB);
   band.closePath();
-  registerDeformable(extrudeProfile(band,wid*.80,paint,.03,.018,bodyG));
+  registerDeformable(extrudeProfile(band,wid*.80,paint,.045,.027,bodyG));
 
   const sBF=-P.bf, sRF=-P.roofF, sRR=-P.roofR, sBR=-P.br;
   const tTop=(glassTopY-.07-P.beltY)/(glassTopY-P.beltY);
   const tRear=(glassTopY-.07-rearGlassY)/(glassTopY-rearGlassY);
   const gl=new THREE.Shape();
-  gl.moveTo(sBF,P.beltY-.015);
-  gl.lineTo(sBF+(sRF-sBF)*tTop,glassTopY-.07);
+  const wsBot:[number,number]=[sBF,P.beltY-.015], rsBot:[number,number]=[sBR,rearGlassY];
+  const wsTop:[number,number]=[sBF+(sRF-sBF)*tTop,glassTopY-.07], rsTop:[number,number]=[sBR+(sRR-sBR)*tRear,glassTopY-.07];
+  const wsIn=insetPt(wsBot,wsTop,.055), rsIn=insetPt(rsBot,rsTop,.055);
+  gl.moveTo(...wsIn);
+  gl.lineTo(...wsTop); // flat windshield/rear-glass planes stay straight; only the beltline corners round
   gl.quadraticCurveTo(sRF,glassTopY,sRF-.12,glassTopY);
   gl.lineTo(sRR+.12,glassTopY);
-  gl.quadraticCurveTo(sRR,glassTopY,sBR+(sRR-sBR)*tRear,glassTopY-.07);
-  gl.lineTo(sBR,rearGlassY);
-  gl.closePath();
-  extrudeProfile(gl,wid*.78,glassMat,.028,.015,bodyG);
+  gl.quadraticCurveTo(sRR,glassTopY,...rsTop);
+  gl.lineTo(...rsIn);
+  gl.quadraticCurveTo(rsBot[0],rsBot[1],...insetPt(rsBot,wsBot,.06));
+  gl.lineTo(...insetPt(wsBot,rsBot,.06));
+  gl.quadraticCurveTo(wsBot[0],wsBot[1],...wsIn);
+  extrudeProfile(gl,wid*.78,glassMat,.042,.0225,bodyG);
 
   const roofLenZ=P.roofR-P.roofF;
   const roofSlab=roundedBox(wid*.83,.07,roofLenZ+.14,.03,paint,0,roofSlabY,(P.roofF+P.roofR)/2,bodyG);
@@ -240,9 +257,11 @@ export function buildCarMesh(c: CarConfig, _opts={}): BuiltCar{
     hs.lineTo(sNoseL-.03,P.noseY-.05-P.cowlY);
     hs.quadraticCurveTo(sNoseL+.03,noseTopLY+.01,sNoseL+.10,noseTopLY);
     hs.quadraticCurveTo((sNoseL+sPeakL)/2,frontPeakY-P.cowlY+.05,sPeakL,peakLY);
-    hs.quadraticCurveTo(sPeakL/2,Math.max(frontPeakY,P.cowlY)-P.cowlY+.04,0,.025);
+    const hsCowlCtrl:[number,number]=[sPeakL/2,Math.max(frontPeakY,P.cowlY)-P.cowlY+.04];
+    hs.quadraticCurveTo(hsCowlCtrl[0],hsCowlCtrl[1],...insetPt([0,.025],hsCowlCtrl,.04));
+    hs.quadraticCurveTo(0,.025,...insetPt([0,.025],[-.04,-.055],.035)); // rounded cowl corner (corner = control)
     hs.lineTo(-.04,-.055);
-    registerDeformable(extrudeProfile(hs,wid*.80,paint,.022,.012,hoodPivot));
+    registerDeformable(extrudeProfile(hs,wid*.80,paint,.033,.018,hoodPivot));
   }
   const scoopZ=(c.engine==='v8'||c.engine==='big')?P.bf-hoodLen*.42:null;
   if(scoopZ!==null){
@@ -274,10 +293,13 @@ export function buildCarMesh(c: CarConfig, _opts={}): BuiltCar{
     const ts=new THREE.Shape();
     ts.moveTo(sTailL,tailLY-.055);
     ts.lineTo(.04,-.055);
-    ts.lineTo(0,.02);
-    ts.quadraticCurveTo(sTailL/2,tailLY+.035,sTailL,tailLY+.02);
+    ts.lineTo(...insetPt([0,.02],[.04,-.055],.03));
+    ts.quadraticCurveTo(0,.02,...insetPt([0,.02],[sTailL/2,tailLY+.035],.03)); // rounded front corner (corner = control)
+    ts.quadraticCurveTo(sTailL/2,tailLY+.035,...insetPt([sTailL,tailLY+.02],[sTailL/2,tailLY+.035],.03));
+    ts.quadraticCurveTo(sTailL,tailLY+.02,...insetPt([sTailL,tailLY+.02],[sTailL,tailLY-.055],.03)); // rounded tail corner
+    ts.lineTo(sTailL,tailLY-.055);
     ts.closePath();
-    registerDeformable(extrudeProfile(ts,wid*.78,paint,.022,.012,trunkPivot));
+    registerDeformable(extrudeProfile(ts,wid*.78,paint,.033,.018,trunkPivot));
     if(trunkLen>.2){
       const th=-Math.atan2((P.deckY+.02)-pivotY,trunkLen);
       [-.17,.17].forEach(x=>{
@@ -290,7 +312,7 @@ export function buildCarMesh(c: CarConfig, _opts={}): BuiltCar{
   // Pickup bed: floor panel sunk between raised rails behind the cab.
   if(c.body==='pickup'){
     const bedF=P.br+.10, bedR=len/2-.40, bedL=bedR-bedF, bedC=(bedF+bedR)/2;
-    box(wid*.76,.03,bedL,std(0x1c1f24,.85,.25),0,P.deckY+.030,bedC,bodyG);
+    roundedBox(wid*.76,.03,bedL,.012,std(0x1c1f24,.85,.25),0,P.deckY+.030,bedC,bodyG);
     [-1,1].forEach(s=>roundedBox(.13,.09,bedL,.035,paint,s*wid*.40,P.deckY+.045,bedC,bodyG));
     roundedBox(wid*.82,.09,.08,.035,paint,0,P.deckY+.045,bedF,bodyG);
     roundedBox(wid*.82,.09,.08,.035,paintDark,0,P.deckY+.045,bedR,bodyG);
@@ -336,12 +358,12 @@ export function buildCarMesh(c: CarConfig, _opts={}): BuiltCar{
     const mz=P.bf+.14, my=P.beltY+.03;
     tubeBetween(V3(s*wid*.40,my-.04,mz),V3(s*(wid*.40+.10),my+.05,mz-.02),.022,darkSteelMat,bodyG);
     roundedBox(.05,.14,.20,.02,paintDark,s*(wid*.40+.13),my+.07,mz-.02,bodyG);
-    box(.044,.115,.014,glassMat,s*(wid*.40+.13),my+.07,mz+.09,bodyG);
+    roundedBox(.044,.115,.014,.006,glassMat,s*(wid*.40+.13),my+.07,mz+.09,bodyG);
   });
 
   // Grille, lamps and tail bar sit proud of the bevelled nose/tail faces, above the bumper line.
   const grilleY=Math.max(.10,P.noseY-.05), lampY=Math.max(.165,P.noseY+.02);
-  box(wid*.68,.17,.07,darkTrimMat,0,grilleY,-len/2-.03,bodyG);
+  roundedBox(wid*.68,.17,.07,.028,darkTrimMat,0,grilleY,-len/2-.03,bodyG);
   [-.05,0,.05].forEach(dy=>box(wid*.60,.028,.02,chromeMat,0,grilleY+dy,-len/2-.07,bodyG));
   const hlMat=std(0xfff3c4,.25,.1,{emissive:0xffdf8a,emissiveIntensity:1.6});
   const tlMat=std(0x7f1d1d,.3,.2,{emissive:0xdc2626,emissiveIntensity:1.1});
@@ -353,7 +375,7 @@ export function buildCarMesh(c: CarConfig, _opts={}): BuiltCar{
     const ln=new THREE.Mesh(lensGeo,hlMat);
     ln.position.set(s*wid*.33,lampY,-len/2-.065); bodyG.add(ln);
   });
-  box(wid*.80,.10,.06,tlMat,0,P.tailY-.02,len/2+.025,bodyG);
+  roundedBox(wid*.80,.10,.06,.025,tlMat,0,P.tailY-.02,len/2+.025,bodyG);
 
   // Fender flares over each arch lip.
   const flareGeo=new THREE.TorusGeometry(wr+.085,.04,10,24,Math.PI); flareGeo.rotateY(Math.PI/2);
