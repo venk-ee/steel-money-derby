@@ -106,7 +106,9 @@ export function applyDrive(car: Car,throttle: number,steer: number,brake: boolea
   const steerVal=clamp(steer*maxSteer+steerBias*maxSteer,-maxSteer,maxSteer);
   v.setSteeringValue(steerVal,0); v.setSteeringValue(steerVal,1);
   v.setSteeringValue(0,2); v.setSteeringValue(0,3);
-  const brakeF=handbrake?420:(brake?300:(throttle===0?13:0));
+  // Coast on lift-off: light speed-scaled idle brake, firm park brake only near standstill.
+  const idleBrake = throttle===0 ? (Math.abs(fwdSpeed)<0.8 ? 3 : clamp(Math.abs(fwdSpeed)*.12,0,1.5)) : 0;
+  const brakeF=handbrake?420:(brake?300:idleBrake);
   for(let i=0;i<4;i++) v.setBrake(brakeF,i);
   // handbrake: rear frictionSlip fixed at 1.15 (front keeps stats friction), so the rear breaks loose
   let slip=handbrake?1.15:car.stats.friction*(Math.min(...car.tires)<25?.62:1);
