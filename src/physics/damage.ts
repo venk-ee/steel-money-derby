@@ -13,10 +13,14 @@ export interface CollideEventLike {
   body: CANNON.Body;
   contact: CANNON.ContactEquation;
 }
-const _cp=new THREE.Vector3(), _wv=new THREE.Vector3(), _vl=new THREE.Vector3(), _al=new THREE.Vector3(), _nl=new THREE.Vector3(), _nq=new THREE.Quaternion(), _dp=new THREE.Vector3();
+const _cp=new THREE.Vector3(), _wv=new THREE.Vector3(), _vl=new THREE.Vector3(), _al=new THREE.Vector3(), _nl=new THREE.Vector3(), _nq=new THREE.Quaternion(), _dp=new THREE.Vector3(), _fwd=new THREE.Vector3();
 const _wheelPos=[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()];
 // Wall-clock pair cooldown for non-racing modes only (see handleCollision).
 const wallHitAt=new Map<string,number>();
+// Per-car scoring-juice state (WeakMaps only — no new Car fields; new race = new Car objects).
+const comboChains=new WeakMap<Car,{chain:number,lastAt:number}>();
+const airTimes=new WeakMap<Car,number>();
+const driftEpisodes=new WeakMap<Car,{duration:number,awarded:number}>();
 // Stereo pan from a world position relative to the player car's heading (close
 // enough for chase/orbit cameras, and damage.ts has no camera reference); 0
 // when there is no player car or the position coincides with it.
@@ -221,7 +225,13 @@ export function handleCollision(car: Car,e: CollideEventLike): void{
   checkDetachments(victim,prevVictimPanels,impact);
   if(attacker && attacker.alive && victim.alive){
     victim.lastAttacker=attacker; victim.lastHitAt=S.raceTime;
-    const pts=Math.round(dmg*9*(label?1.5:1)+impact*4);
+    // Combo chain: scoring hits within 4.0 sim-s of this attacker's last one build
+    // the multiplier (chain 2 = x1.5, 3 = x2, 4 = x2.5, capped at x3); timeout only resets.
+    const prevCombo=comboChains.get(attacker);
+    const chain=prevCombo&&S.raceTime>=prevCombo.lastAt&&(S.raceTime-prevCombo.lastAt)<=4.0?prevCombo.chain+1:1;
+    comboChains.set(attacker,{chain,lastAt:S.raceTime});
+    const comboMult=Math.min(1+0.5*(chain-1),3);
+    const pts=Math.round((dmg*9*(label?1.5:1)+impact*4)*comboMult);
     attacker.points+=pts;
     attacker.boost=clamp(attacker.boost+pts/45,0,100);
     attacker.damage=clamp(attacker.damage+dmg*.2,0,100); // 20% self-damage
@@ -230,7 +240,7 @@ export function handleCollision(car: Car,e: CollideEventLike): void{
     applyDamageVisual(attacker);
     checkDetachments(attacker,prevAttackerPanels,impact);
     if(attacker.isPlayer && pts>=45){
-      showPopup('+'+pts+(label?'  '+label+'':''),'');
+      showPopup('+'+pts+(label?'  '+label:'')+(chain>=2?'  x'+(comboMult%1?comboMult:comboMult.toFixed(0))+' COMBO':''),'');
       if(label==='Front hit') playCheer(false);
     }
     if(victim.isPlayer && dmg>7) flashDamage(Math.min(1,dmg/16));
@@ -253,7 +263,7 @@ export function killCar(car: Car,killer: Car | null): void{
   car.damage=100;
   applyDamageVisual(car);
   const p=car.group.position.clone(); p.y+=.6;
-  spawnSparks(p,70,11); spawnDebris(p,16,7); spawnDust(p,0,0,10);
+  spawnSparks(p,killer&&killer.isPlayer?110:70,11); spawnDebris(p,16,7); spawnDust(p,0,0,10);
   if(killer&&killer!==car&&killer.alive){
     killer.kos++; killer.points+=500; killer.boost=clamp(killer.boost+35,0,100);
     if(killer.isPlayer){ showPopup('Knockout +500','Car disabled: '+car.name); playCheer(true); }
@@ -269,6 +279,7 @@ export function killCar(car: Car,killer: Car | null): void{
     kpan=panTowardPlayer(car.group.position);
   }
   playCrunch(kv,kd,kpan); playHorn();
+  if(car.isPlayer||(killer&&killer.isPlayer)) S.shake=Math.min(.7,S.shake+.3);
   S.shake=Math.min(1,S.shake+.4);
 }
 
@@ -292,4 +303,41 @@ export function updateDamageFx(car: Car, dt: number, elapsed: number): void{
   car.fire.material.opacity = fireAmt*(.5 + Math.sin(t*2.7)*.2);
   const fs = .9 + fireAmt*1.7 + Math.sin(t*3.1)*.2;
   car.fire.scale.set(fs, fs*.8, 1);
+  // Airtime + drift bonuses (racing only, alive cars only; dt is sim seconds).
+  if(S.mode==='racing'&&car.alive){
+    const airPrev=airTimes.get(car)||0;
+    if(car.vehicle.numWheelsOnGround===0){
+      airTimes.set(car,airPrev+dt);
+    } else if(airPrev>0){
+      airTimes.set(car,0);
+      if(airPrev>=0.7){
+        const pts=Math.round(airPrev*45);
+        car.points+=pts; car.boost=clamp(car.boost+pts/45,0,100);
+        if(car.isPlayer){ showPopup('Air time +'+pts,''); if(airPrev>=1.2) playCheer(false); }
+      }
+    }
+    let drift=driftEpisodes.get(car);
+    if(!drift){ drift={duration:0,awarded:0}; driftEpisodes.set(car,drift); }
+    const vx=car.body.velocity.x, vz=car.body.velocity.z, spd=Math.hypot(vx,vz);
+    if(spd<5){
+      drift.duration=0; drift.awarded=0;
+    } else if(spd>8){
+      _fwd.set(0,0,-1).applyQuaternion(car.group.quaternion); // car forward (-Z), no vehicles.ts import (import cycle)
+      const fl=Math.hypot(_fwd.x,_fwd.z);
+      if(fl>.01){
+        const cos=(_fwd.x/fl*vx+_fwd.z/fl*vz)/spd;
+        const slipDeg=Math.acos(clamp(cos,-1,1))*180/Math.PI;
+        if(slipDeg>18){ // literal slip angle (0-180deg): spins/slides count too, per arcade spec
+          drift.duration+=dt;
+          if(drift.duration>=0.8){ // +25 at 0.8s, then +25 per additional full second of this episode
+            const due=1+Math.floor((drift.duration-0.8)/1.0);
+            while(drift.awarded<due){
+              drift.awarded++; car.points+=25; car.boost=clamp(car.boost+25/45,0,100);
+              if(car.isPlayer) showPopup('Drift +25','');
+            }
+          }
+        } else if(slipDeg<12){ drift.duration=0; drift.awarded=0; } // 12-18deg: hold episode, don't accumulate
+      }
+    } // speed 5-8: hold episode without accumulating
+  }
 }
