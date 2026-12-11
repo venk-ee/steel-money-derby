@@ -8,6 +8,7 @@ import { softCircleTex } from '../three/textures';
 import { handleCollision } from './damage';
 import type { CollideEventLike } from './damage';
 import { yawForDir } from './world';
+import { ARENA } from '../core/parts';
 import type { Car, CarConfig, Personality } from '../core/types';
 // Physics cars (cannon-es RaycastVehicle): creation, driving forces, and mesh sync.
 function makeSmokeSprite(color: THREE.ColorRepresentation): THREE.Sprite{
@@ -76,6 +77,8 @@ export function resetCarUpright(car: Car): void{
   if(f.lengthSq()>.01){ f.normalize(); yaw=yawForDir(f.x,f.z); }
   else yaw=car.group.rotation.y||0; // nose-pointing straight up/down: keep current heading
   car.body.quaternion.setFromAxisAngle(new CANNON.Vec3(0,1,0),yaw);
+  car.body.position.x=clamp(car.body.position.x,-(ARENA.hw-2),ARENA.hw-2); // keep uprighted cars inside the ring (R key / AI recovery safe too)
+  car.body.position.z=clamp(car.body.position.z,-(ARENA.hd-2),ARENA.hd-2);
   car.body.position.y=Math.max(1.7,car.body.position.y+.4);
   car.body.velocity.set(car.body.velocity.x*.25,0,car.body.velocity.z*.25);
   car.body.angularVelocity.set(0,0,0);
@@ -130,6 +133,15 @@ export function applyDrive(car: Car,throttle: number,steer: number,brake: boolea
 function statsFrictionFront(car: Car): number{ return car.stats.friction*(Math.min(car.tires[0],car.tires[1])<25?.62:1); }
 
 export function syncCarMesh(car: Car): void{
+  // OOB guard: a car launched clean over a wall (ramp flight) would otherwise tumble
+  // forever on the infinite ground plane outside. Threshold sits 1.5 m beyond the wall
+  // face, past anything normal wall contact can reach (the centre stops well inside it).
+  if(Math.abs(car.body.position.x)>ARENA.hw+1.5||Math.abs(car.body.position.z)>ARENA.hd+1.5){
+    car.body.position.x=clamp(car.body.position.x,-(ARENA.hw-2),ARENA.hw-2);
+    car.body.position.z=clamp(car.body.position.z,-(ARENA.hd-2),ARENA.hd-2);
+    resetCarUpright(car);
+    car.body.interpolatedPosition.set(car.body.position.x,car.body.position.y,car.body.position.z);
+  }
   car.group.position.copy(car.body.interpolatedPosition as unknown as THREE.Vector3);
   car.group.quaternion.copy(car.body.interpolatedQuaternion as unknown as THREE.Quaternion);
   for(let i=0;i<4;i++){
