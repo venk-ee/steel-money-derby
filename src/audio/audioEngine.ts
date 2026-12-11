@@ -341,6 +341,7 @@ export function playGlass(intensity: number, distM?: number, pan?: number): void
   const t = AC.currentTime;
   const chain = spatialChain(distM, pan), dest = chain ? chain.input : masterGain!;
   scheduleCleanup(chain, 1.2);
+  impactPlayed['glass'] = (impactPlayed['glass'] || 0) + 1; // telemetry only: glass is a layer, never overwrites lastImpact
   if (playSample('glass', v, t, dest)) return;
   noiseBurst({ type: 'highpass', freq: 2600, peak: 0.06 + v * 0.16, dur: 0.055, rate: rand(1.1, 1.4) }, t, dest);
   noiseBurst({ type: 'bandpass', freq: 6000, q: 0.9, peak: 0.04 + v * 0.13, dur: 0.28, rate: rand(1.1, 1.5) }, t, dest);

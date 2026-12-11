@@ -405,7 +405,7 @@ export function buildCarMesh(c: CarConfig, _opts={}): BuiltCar{
   }
   const doorL=makeDoor(-1), doorR=makeDoor(1);
   const roofPl=new THREE.Mesh(new THREE.PlaneGeometry(1.05,1.05),plateMat);
-  roofPl.rotation.x=-Math.PI/2; roofPl.rotation.z=Math.PI; roofPl.position.set(0,.042,0); // just above the .006 roof stripes (top y=.040), reads as a painted decal
+  roofPl.rotation.x=-Math.PI/2; roofPl.position.set(0,.042,0); // just above the .006 roof stripes (top y=.040); no rotation.z: texture top maps to car front (-Z), so digits read upright from the chase camera behind
   roofSlab.add(roofPl);
 
   const stripeLen=Math.max(.4,wheelbase-2*archR-.15);
