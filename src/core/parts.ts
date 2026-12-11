@@ -1,0 +1,48 @@
+import type { BodyId, BodyPart, BumperPart, CageId, CagePart, DriveId, DrivePart, EngineId, EnginePart, FrontBumperId, Personality, RearBumperId, TireId, TirePart } from './types';
+// Static catalog data: parts, paints, AI names, and arena size.
+export const BODIES: Record<BodyId, BodyPart> = {
+  muscle:{label:'Muscle Coupe',desc:'Short nose, big attitude. Hardnose hitter.',len:4.7,width:1.95,mass:1420,nose:9,handling:.82,cost:0,cabPos:.32,cabLen:.34,cabH:.50},
+  sedan: {label:'70s Sedan',desc:'Land yacht. Heavy and stubborn.',len:5.05,width:2.0,mass:1750,nose:7,handling:.6,cost:0,cabPos:.1,cabLen:.4,cabH:.56},
+  wagon: {label:'Station Wagon',desc:'Long roof, tons of car to bend.',len:5.15,width:2.0,mass:1880,nose:6,handling:.55,cost:250,cabPos:.55,cabLen:.58,cabH:.6},
+  pickup:{label:'Pickup Truck',desc:'Bed out back. Rear hits for days.',len:5.0,width:2.0,mass:1820,nose:8,handling:.62,cost:350,cabPos:-.28,cabLen:.3,cabH:.64},
+  compact:{label:'Compact Hatch',desc:'Light, zippy, folds like paper.',len:4.15,width:1.78,mass:1120,nose:5,handling:1.0,cost:150,cabPos:.15,cabLen:.42,cabH:.52},
+};
+export const ENGINES: Record<EngineId, EnginePart> = {
+  six:  {label:'Slant Six',desc:'Reliable little six. +cooling',hp:145,force:.72,top:.62,mass:-60,cost:0,torque:'LOW'},
+  v8:   {label:'Small V8',desc:'The derby standard. Balanced.',hp:325,force:1.08,top:.9,mass:20,cost:0,torque:'STRONG'},
+  big:  {label:'Big Block V8',desc:'500hp of pure violence.',hp:495,force:1.42,top:1.05,mass:130,cost:450,torque:'BRUTAL'},
+  diesel:{label:'Cummins Diesel',desc:'Tractor torque, slow revs.',hp:275,force:1.28,top:.68,mass:170,cost:400,torque:'HUGE'},
+};
+export const DRIVES: Record<DriveId, DrivePart> = {
+  rwd:{label:'RWD — Locked Diff',desc:'Classic. Reverse-ram king.',cost:0,driven:[2,3],grip:.95,accel:1.0},
+  fwd:{label:'FWD',desc:'Pulls straight, pushes weird.',cost:200,driven:[0,1],grip:.9,accel:.92},
+  awd:{label:'AWD',desc:'All wheels shoving. Heavy.',cost:500,driven:[0,1,2,3],grip:1.18,accel:1.12,mass:90},
+};
+export const BUMPERS_F: Record<FrontBumperId, BumperPart> = {
+  stock:{label:'Stock Chrome',desc:'Bends on first kiss.',cost:0,armor:4,dmg:.8,mass:0},
+  steel:{label:'Steel Channel',desc:'Real derby bumper.',cost:0,armor:11,dmg:1.1,mass:35},
+  push: {label:'Push Bar',desc:'Center spike. Nose hits hurt.',cost:300,armor:16,dmg:1.35,mass:55},
+  plow: {label:'Snow Plow',desc:'A wall on your nose.',cost:450,armor:22,dmg:1.3,mass:95},
+};
+export const BUMPERS_R: Record<RearBumperId, BumperPart> = {
+  stock:{label:'Stock Chrome',desc:'Sacrificial.',cost:0,armor:4,dmg:.9,mass:0},
+  steel:{label:'Steel Channel',desc:'For those reverse hits.',cost:0,armor:11,dmg:1.15,mass:35},
+  heavy:{label:'Railroad Tie',desc:'A beam. That is the bumper.',cost:300,armor:18,dmg:1.4,mass:80},
+};
+export const CAGES: Record<CageId, CagePart> = {
+  none:{label:'No Cage',desc:'Hope is not armor.',cost:0,armor:0,mass:0,prot:1},
+  basic:{label:'Bolt-in Cage',desc:'Roof bars + door bars.',cost:0,armor:9,mass:40,prot:.88},
+  pro:{label:'Pro Cage + Tank Guard',desc:'Full boat-side. Spikes.',cost:350,armor:18,mass:85,prot:.72},
+};
+export const TIRES: Record<TireId, TirePart> = {
+  slick:{label:'Slick Rubber',desc:'Grip on dirt is… low.',cost:0,radius:.37,width:.30,friction:4.2,dur:.8,},
+  knobby:{label:'Knobby Mudders',desc:'Churns the mud. Tough.',cost:0,radius:.43,width:.34,friction:7.2,dur:1.1},
+  wide:{label:'Wide Rear Slicks',desc:'Launch grip, fragile.',cost:250,radius:.40,width:.44,friction:6.2,dur:.65},
+};
+export const PAINTS: string[] = ['#2563eb','#dc2626','#16a34a','#eab308','#9333ea','#ec4899','#f8fafc','#111827','#ea580c','#0d9488','#7c2d12','#475569'];
+export const ACCENTS: string[] = ['#f97316','#facc15','#111827','#f8fafc','#dc2626','#22d3ee'];
+export const AI_NAMES: string[] = ['MAD MAXINE','BIG RED','DUSTER DAVE','GRANNY APRIL','TRAVIS','SISTER WRECK','OL\u2019 YELLER','THE UNDERTAKER','COPPERHEAD','WRECKIN\u2019 RALPH','MUDDY MULE','T-BONE TONY'];
+export const AI_PERSONALITIES: Personality[] = ['aggressor','hunter','bully','survivor'];
+
+export const ARENA: { hw: number; hd: number } = { hw:50, hd:35 };
+export const RAMP: { pos: number[]; angle: number; half: number[] } = { pos:[39,1.05,0], angle:.34, half:[3.6,.12,2.7] };
