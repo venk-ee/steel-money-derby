@@ -106,6 +106,23 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, domElement: HTM
       camera.position.y += (Math.random() * 2 - 1) * S.shake * 0.1;
     }
     S.shake *= Math.exp(-dt * 5.5);
+    // Chase-cam push-out (chase mode only; hood cam above returns early): keep the
+    // camera at least 2 m (XZ) from every car centre so a passing/ramming car can
+    // never put the camera inside its mesh. Runs after shake so the radius holds.
+    for (const car of S.cars) {
+      const dx = camera.position.x - car.group.position.x;
+      const dz = camera.position.z - car.group.position.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= 4) continue;
+      if (d2 > 1e-8) {
+        const d = Math.sqrt(d2);
+        camera.position.x = car.group.position.x + (dx / d) * 2;
+        camera.position.z = car.group.position.z + (dz / d) * 2;
+      } else {
+        camera.position.x = car.group.position.x - camFwd.x * 2;
+        camera.position.z = car.group.position.z - camFwd.z * 2;
+      }
+    }
 
     _look.copy(pos).addScaledVector(camFwd, 5);
     _look.y = pos.y + 1.25;
