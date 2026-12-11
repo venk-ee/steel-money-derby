@@ -29,10 +29,7 @@ export function buildArena(){
       const sp=new THREE.SpotLight(0xffd9a0,1700,120,.62,.9,1.6);
       // Targets pulled 30% toward centre with a ±3 m offset, spreading the two pools toward opposite halves.
       sp.position.set(x,12,z); sp.target.position.set(-x*.30+(i===0?3:-3),0,-z*.30+(i===0?-3:3)); s.add(sp,sp.target);
-      if(i===0){ // only ONE spot casts (moon already shadows): 1024 map is enough for a soft flood shadow
-        sp.castShadow=true; sp.shadow.mapSize.set(1024,1024);
-        sp.shadow.camera.near=8; sp.shadow.camera.far=140; sp.shadow.bias=-.0004; sp.shadow.normalBias=.06;
-      }
+      // No spot shadows: the grazing spot angle made shadow acne patches on roofs/barriers; moon shadow covers grounding.
     } else { // remaining pair stay omni point lights (no shadows)
       const pl=new THREE.PointLight(0xffd9a0,240,95,1.7); pl.position.set(x,12,z); s.add(pl);
     }
