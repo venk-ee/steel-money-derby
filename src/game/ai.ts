@@ -275,7 +275,7 @@ export function updateAI(car: Car,dt: number): void {
       if(brakeRatio<1) capF=Math.min(capF,clamp(brakeRatio,.25,1)); // stopping-distance cap vs non-target ahead (§3)
       if(capF<throttle) throttle=capF; // most-limiting-wins vs tier above: same physical cause, multiplying would stall cars in the low-speed reverse zone
     }
-    if(dist>7&&dist<20&&Math.abs(signed)<.35+.15*ramp&&speed<=vAllow&&car.boost>35-20*ramp&&car.personality!=='survivor'){ boosting=true; car.boost=clamp(car.boost-dt*26,0,100); } // no boost past the cornering limit
+    if(dist>7&&dist<20&&Math.abs(signed)<.35+.15*ramp&&speed<=vAllow&&car.boost>27-16*ramp&&car.personality!=='survivor'){ boosting=true; car.boost=clamp(car.boost-dt*26,0,100); } // no boost past the cornering limit; threshold lowered from 35-20*ramp after a 45 sim-s pace baseline (0 KOs, 223 damage)
   }
   // Damaged survivors hang back (cf. target/centre logic above); reverse escape stays full.
   if(!fwdBurst&&car.personality==='survivor'&&car.damage>55&&throttle>0) throttle*=.8;
