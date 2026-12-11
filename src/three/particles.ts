@@ -37,7 +37,7 @@ export function initParticles(scene: THREE.Scene){
   };
   sparks=mk(500,0xffb84d,.16,.95,true);
   dust=mk(600,0xbfa07c,.6,.3,false);
-  const dGeo=new THREE.BoxGeometry(.14,.05,.2);
+  const dGeo=new THREE.BoxGeometry(.21,.06,.29);
   const dMats=[std(0x39424f,.5,.7),std(0x8a94a2,.35,.8),std(0x7f1d1d,.5,.3),std(0x6e3b1e,.9,.05)];
   for(let i=0;i<46;i++){
     const mesh=new THREE.Mesh(dGeo,dMats[i%4]); mesh.visible=false; mesh.castShadow=true; scene.add(mesh);
@@ -68,7 +68,7 @@ export function spawnDebris(p: THREE.Vector3,count: number,power = 5){
     if(spawned>=count) break;
     if(d.life>0) continue;
     d.life=rand(1.2,2.4); d.mesh.visible=true;
-    d.mesh.position.copy(p); d.base.setScalar(rand(.6,1.7)); d.squash=1; d.hit=false;
+    d.mesh.position.copy(p); d.base.setScalar(rand(.85,1.9)); d.squash=1; d.hit=false;
     d.mesh.scale.copy(d.base);
     d.mesh.rotation.set(rand(0,3),rand(0,3),rand(0,3));
     d.vel.set(rand(-1,1),rand(.6,1.6),rand(-1,1)).normalize().multiplyScalar(rand(power*.4,power));
@@ -103,8 +103,8 @@ export function updateParticles(dt: number){
     if(d.life<=0){ d.mesh.visible=false; continue; }
     d.vel.y-=12*dt;
     d.mesh.position.addScaledVector(d.vel,dt);
-    if(d.mesh.position.y<.035){
-      d.mesh.position.y=.035; // half-sunk in the mud
+    if(d.mesh.position.y<.04){
+      d.mesh.position.y=.04; // half-sunk in the mud
       if(d.vel.y<-1.2){ // hard touchdown: fold flat and puff dust, no bounce
         d.squash=Math.max(.38,d.squash*.75);
         spawnDust(d.mesh.position,d.vel.x*.2,d.vel.z*.2,2);

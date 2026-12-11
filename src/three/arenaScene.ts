@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CarConfig } from '../core/types';
 import { rand, seededRand } from '../core/utils';
 import { ARENA, RAMP } from '../core/parts';
-import { std, darkSteelMat, box } from './meshKit';
+import { std, darkSteelMat, steelMat, box } from './meshKit';
 import { mudTex, chainlinkTex, crowdTex, bannerTex, canvasTex } from './textures';
 import { buildCarMesh } from './carMesh';
 import { initParticles } from './particles';
@@ -62,14 +63,15 @@ export function buildArena(){
     p.rotation.x=-Math.PI/2; p.position.set(rand(-ARENA.hw+6,ARENA.hw-6),.045+(i%3)*.006,rand(-ARENA.hd+5,ARENA.hd-5)); // lifted clear of lines (.025) so puddle/lines/mud stay separated
     p.scale.y=.55; p.receiveShadow=true; s.add(p);
   }
-  const pileMat=std(0x4a3520,1,.02,{flatShading:true});
+  const pileMat=std(0x4a3520,1,.02);
   for(let i=0;i<7;i++){
-    const pileGeo=new THREE.IcosahedronGeometry(rand(1,2.2),1);
+    let pileGeo: THREE.BufferGeometry=new THREE.IcosahedronGeometry(rand(1,2.2),2); // widened: mergeVertices below returns plain BufferGeometry
     const pp=pileGeo.attributes.position, vs=new THREE.Vector3();
     // Hash noise on position (not per-vertex index) so polyhedron's duplicated verts displace together — no torn faces.
     for(let k=0;k<pp.count;k++){ vs.set(pp.getX(k),pp.getY(k),pp.getZ(k));
       const h=Math.sin(vs.x*127.1+vs.y*311.7+vs.z*74.7+i*17.3)*43758.5453, f=1+((h-Math.floor(h))-.5)*.5;
       vs.multiplyScalar(f); pp.setXYZ(k,vs.x,vs.y,vs.z); }
+    pileGeo=mergeVertices(pileGeo); // weld duplicated verts (hash above displaces coincident verts identically, so merge is safe) for smooth shading
     pileGeo.computeVertexNormals();
     const pile=new THREE.Mesh(pileGeo,pileMat);
     pile.scale.y=.45+seededRand(900+i*7)()*.15; // .45–.60: chunky mounds, not pancakes
@@ -130,7 +132,7 @@ export function buildArena(){
   const legE1=box(.18,2.1,.18,darkSteelMat,0,0,0,s); legE1.position.set(RAMP.pos[0]+3.2,1.0,-2.4);
   const legE2=legE1.clone(); legE2.position.z=2.4; s.add(legE2);
 
-  const fenceMat=new THREE.MeshBasicMaterial({map:chainlinkTex,transparent:true,side:THREE.DoubleSide,opacity:.8});
+  const fenceMat=new THREE.MeshBasicMaterial({map:chainlinkTex,alphaTest:.5,side:THREE.DoubleSide}); // .3 let mip-blended texels pass (bright perforated sheet); .5 keeps only wire cores, holes stay open
   const postGeo=new THREE.CylinderGeometry(.07,.07,3.8,8);
   function fence(w: number,x: number,z: number,ry: number){
     const f=new THREE.Mesh(new THREE.PlaneGeometry(w,3),fenceMat);
@@ -147,12 +149,19 @@ export function buildArena(){
   crowd.name='crowdTexturePlane'; // fallback only; hidden by crowd.ts once the 3D crowd loads (it sits in front of the tiers)
   crowd.position.set(0,2.6,1.2); crowd.rotation.x=-.32; stand.add(crowd);
   [-34,0,34].forEach(x=>box(.35,9,.35,darkSteelMat,x,4.5,-6.5,stand));
+  [-36,36].forEach(x=>box(.45,8.95,.45,darkSteelMat,x,4.475,-8,stand)); // corner posts near roof back corners, up to its underside
   const roof=box(76,.3,10,std(0x1b2536,.7,.4),0,9.1,-3.4,stand); roof.rotation.x=.06;
   initCrowd(stand);
   const banner=new THREE.Mesh(new THREE.PlaneGeometry(34,5.5),new THREE.MeshBasicMaterial({map:bannerTex}));
   banner.position.set(0,8.8,-ARENA.hd-5.2); s.add(banner); // high sign: crowd rows stay visible below it
   const banner2=new THREE.Mesh(new THREE.PlaneGeometry(34,5.5),new THREE.MeshBasicMaterial({map:bannerTex}));
   banner2.position.set(0,8.8,ARENA.hd+6.5); banner2.rotation.y=Math.PI; s.add(banner2); // raised clear of trackside rows, mirrors north banner
+  // Banner supports: poles just behind each plane (.25 away from centre), ground to banner top.
+  const bannerPoleGeo=new THREE.CylinderGeometry(.16,.16,11.6,8);
+  [-15.5,15.5].forEach(x=>{
+    const poleN=new THREE.Mesh(bannerPoleGeo,steelMat); poleN.position.set(x,5.8,-ARENA.hd-5.45); poleN.castShadow=true; s.add(poleN);
+    const poleS=new THREE.Mesh(bannerPoleGeo,steelMat); poleS.position.set(x,5.8,ARENA.hd+6.75); poleS.castShadow=true; s.add(poleS);
+  });
   // Stepped earth bank grounds trackside rows 1-3: after the PI turn their feet are z=hd+7.6/9.7/11.8 at y=1.05/2.1/3.15; row 0 stands on outer ground.
   const bankMat=std(0x5f4a33,.95,.02); // lifted from near-black: risers must read as steps through the fence/back view
   [[1.05,ARENA.hd+7.7],[2.1,ARENA.hd+9.8],[3.15,ARENA.hd+11.9]].forEach(([top,z])=>box(76,top,2.1,bankMat,0,top/2,z,s));
