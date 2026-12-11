@@ -21,6 +21,12 @@ const REV_WATCH_TIME=3.0; // s. Leaky-accumulator threshold: sustained reversing
 const REV_WATCH_BURST_T=.8; // s. Forced forward burst length when the watchdog fires (counts once reverse speed is killed; capped below)
 const REV_WATCH_BURST_MAX=2.5; // s. Hard cap on total burst duration, including the deceleration phase
 const _revWatch=new WeakMap<Car,{revT:number;burstT:number;burstAge:number}>(); // per-car watchdog state (no Car fields needed; GC'd with the car)
+const PILELOCK_DIST=5.5; // m. Centre distance inside which a nose-to-nose pair can be contact-locked (bumper-touch centres are ~4–5.2 m for 4.15–5.15 m hulls)
+const PILELOCK_TIME=2.5; // s. Leaky-accumulator threshold for a sustained lock (same +dt/−2dt pattern as the reverse watchdog)
+const PILELOCK_BREAK_T=1.6; // s. Yielder reverse-burst length (within the existing escape-duration range .8–2.2 s; .7 s measured insufficient in the tandem form: +1.1 m gap, then re-lock)
+const PILELOCK_COOLDOWN=4; // s. Per-car lock-break cooldown from trigger
+const PILELOCK_SEP_RATE=1.2; // m/s. |separation rate| below this = centre distance is frozen despite drive intent into the partner
+const _pileLock=new WeakMap<Car,{lockT:number;breakT:number;coolT:number;side:number}>(); // per-car pile-lock state (GC'd with the car)
 function pickAITarget(car: Car): Car | null {
   const alive=S.cars.filter(c=>c!==car&&c.alive);
   if(!alive.length) return null;
@@ -272,8 +278,72 @@ export function updateAI(car: Car,dt: number): void {
   if(!fwdBurst&&car.personality==='survivor'&&car.damage>55&&throttle>0) throttle*=.8;
   if(!fwdBurst&&throttle>0) throttle=clamp(throttle*(1+.15*ramp)*car.skill,0,1);
   if(!escaping) steer=clamp(steer*(0.75+0.3*car.skill),-1,1);
+  // Pile-lock breaker: two cars nose-to-nose can stay contact-locked with frozen centre distance — either stalled
+  // at ~0 m/s, or travelling as a tandem (one pushing forward, the other shoved backwards at matched speed, pair
+  // rotating together at 2–5 m/s — measured staged; a speed-only detector misses the tandem form). The reverse
+  // watchdog cannot break it: its forward burst drives the pushed car back into the partner. Detection therefore
+  // keys on frozen separation (not own speed): intended throttle into a car ahead that is itself facing back at
+  // us (mutual-ahead wedge; raw heading opposition decays to ≈−0.06 dot as the tandem pair rotates into its
+  // stable wedge — measured, so opposition alone misses late-stage locks), with |separation rate| <
+  // PILELOCK_SEP_RATE so ordinary head-on approaches (fast closing) never accumulate. Exactly one car yields:
+  // in a tandem the pusher backs out (reversing the shoved car only accelerates the pair along its axis, the
+  // pusher following at matched speed — measured), in a stall the higher-id car yields. The yielder reverses
+  // with its nose swung aside (escapeSide convention) while the partner drives through the gap; revT/burst are
+  // cleared at trigger and held at zero during the burst so the watchdog cannot fire it straight back in, and
+  // aiTimer=0 at burst end retargets it. Detection runs on the computed throttle above, before applyDrive.
+  let lockBreaking=false;
+  {
+    let lock=_pileLock.get(car);
+    if(!lock){ lock={lockT:0,breakT:0,coolT:0,side:1}; _pileLock.set(car,lock); }
+    if(lock.coolT>0) lock.coolT-=dt;
+    if(lock.breakT>0){
+      lock.breakT-=dt;
+      if(lock.breakT>0){
+        lockBreaking=true; throttle=-.9; steer=-lock.side*.9; boosting=false;
+        watch.revT=0; watch.burstT=0; watch.burstAge=0; // watchdog stays silent during (and just after) the burst
+      } else car.aiTimer=0; // burst done: retarget next frame
+    }
+    let pileDx=0,pileDz=0,pileD2=PILELOCK_DIST*PILELOCK_DIST,pileOfx=0,pileOfz=0;
+    let pilePartner: Car | null=null;
+    if(!lockBreaking&&lock.coolT<=0&&throttle>.3){
+      for(const o of S.cars){
+        if(o===car||!o.alive) continue;
+        const dx=o.group.position.x-pos.x, dz=o.group.position.z-pos.z;
+        const d2=dx*dx+dz*dz;
+        if(d2>=pileD2||d2<.0001) continue;
+        const dl=Math.sqrt(d2);
+        if(dx*_fv.x+dz*_fv.z<.45*dl) continue; // partner must be ahead, not alongside/behind
+        frontVector(o,_tf); _tf.y=0;
+        if(_tf.lengthSq()<.0001) continue;
+        _tf.normalize();
+        if(-dx*_tf.x-dz*_tf.z<.35*dl) continue; // partner's nose must point back at us (mutual-ahead wedge), not a rear-end chase/push where it faces away
+        const sepRate=((o.body.velocity.x-car.body.velocity.x)*dx+(o.body.velocity.z-car.body.velocity.z)*dz)/dl;
+        if(Math.abs(sepRate)>=PILELOCK_SEP_RATE) continue; // distance still closing/opening: not locked yet
+        pilePartner=o; pileDx=dx; pileDz=dz; pileD2=d2; pileOfx=_tf.x; pileOfz=_tf.z;
+      }
+      if(pilePartner){
+        // Exactly one yielder (see block comment): tandem pusher backs out; tandem shoved car never yields;
+        // otherwise (stall) the higher id yields.
+        const pFwd=pilePartner.body.velocity.x*pileOfx+pilePartner.body.velocity.z*pileOfz;
+        const tandemPusher=fwdSpeed>1&&pFwd<-1, tandemShoved=fwdSpeed<-1&&pFwd>1;
+        if(!tandemPusher&&(tandemShoved||car.id<pilePartner.id)) pilePartner=null;
+      }
+    }
+    if(pilePartner) lock.lockT=clamp(lock.lockT+dt,0,PILELOCK_TIME);
+    else lock.lockT=clamp(lock.lockT-2*dt,0,PILELOCK_TIME);
+    if(!lockBreaking&&pilePartner&&lock.lockT>=PILELOCK_TIME){
+      const lat=pileDx*_lv.x+pileDz*_lv.z;
+      lock.side=lat>0?-1:1; // swing nose away from the partner's side (escape convention, §escape above)
+      if(Math.abs(lat)<1) lock.side=_sideGap(pos,_lv.x,_lv.z)>=_sideGap(pos,-_lv.x,-_lv.z)?1:-1; // dead-ahead partner: swing toward the roomier wall gap
+      if(_sideGap(pos,_lv.x*lock.side,_lv.z*lock.side)<4) lock.side*=-1; // don't swing the nose into a close wall
+      lock.lockT=0; lock.breakT=PILELOCK_BREAK_T; lock.coolT=PILELOCK_COOLDOWN;
+      watch.revT=0; watch.burstT=0; watch.burstAge=0;
+      car.reverseT=0; car.escapeT=0; car.lowSpeedT=0;
+      lockBreaking=true; throttle=-.9; steer=-lock.side*.9; boosting=false;
+    }
+  }
   // rack rate limit (§4): Δsteer ≤ RACK_RATE·skill·dt/STEER_REF input-units/frame (dt is sim-time, clamped in main.ts); escape bypasses and reseeds tracker
-  if(escaping){ car._steerSm=steer; }
+  if(escaping||lockBreaking){ car._steerSm=steer; }
   else{
     const maxSteerDelta=RACK_RATE*car.skill*dt/STEER_REF;
     car._steerSm+=clamp(steer-car._steerSm,-maxSteerDelta,maxSteerDelta);
