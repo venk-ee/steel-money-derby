@@ -19,7 +19,7 @@ const GradeShader = {
   uniforms: {
     tDiffuse: { value: null },
     uTime: { value: 0 },
-    uGrain: { value: 0.018 }, // halved: grain stays, but per-frame shimmer/flicker reads calmer
+    uGrain: { value: 0.008 }, // subtle static grain texture
     uVignette: { value: 0.38 },
   },
   vertexShader: /* glsl */`
@@ -61,9 +61,8 @@ const GradeShader = {
       vec2 d = (vUv - 0.5) * vec2(1.3, 1.0);
       c *= 1.0 - uVignette * smoothstep(0.45, 0.95, length(d));
 
-      // Animated film grain (quantised to 24fps, fine hash cells).
-      vec2 cell = floor(vUv * vec2(1280.0, 720.0))
-                + floor(uTime * 24.0) * vec2(17.0, 29.0);
+      // Static film grain (no per-frame re-roll, so no flicker).
+      vec2 cell = floor(vUv * vec2(1280.0, 720.0));
       c += (hash(cell) - 0.5) * uGrain;
 
       gl_FragColor = vec4(max(c, 0.0), 1.0);

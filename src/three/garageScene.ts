@@ -29,7 +29,7 @@ export function buildGarage(){
   s.add(new THREE.HemisphereLight(0x8fb4d8,0x1a140e,.5));
   const spot=new THREE.SpotLight(0xffd9a0,260,40,.62,.45,1.6);
   spot.position.set(2.5,8.4,2.5); spot.target.position.set(0,0,0);
-  spot.castShadow=true; spot.shadow.mapSize.set(2048,2048); spot.shadow.bias=-.0004;
+  spot.castShadow=true; spot.shadow.mapSize.set(2048,2048); spot.shadow.bias=-.0004; spot.shadow.normalBias=.04;
   s.add(spot,spot.target);
   const fill=new THREE.PointLight(0x7dd7ff,26,26,1.8); fill.position.set(-9,5,7); s.add(fill);
   const warm=new THREE.PointLight(0xff9a3d,20,22,1.8); warm.position.set(9,4,-7); s.add(warm);

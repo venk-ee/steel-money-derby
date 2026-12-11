@@ -24,6 +24,7 @@ export const mudTex = canvasTex(512,512,(g,w,h)=>{
   g.strokeStyle='rgba(30,20,10,.5)'; g.lineWidth=9;
   for(let i=0;i<9;i++){ g.beginPath(); g.arc(r()*w,r()*h,40+r()*150,r()*3,r()*3+1.6); g.stroke(); }
 },10,7);
+mudTex.anisotropy=16; // far mud at grazing angles shimmers without it at speed (three clamps to device max)
 export const corrugatedTex = canvasTex(256,256,(g,w,h)=>{
   g.fillStyle='#39424f'; g.fillRect(0,0,w,h);
   for(let x=0;x<w;x+=32){ const gr=g.createLinearGradient(x,0,x+32,0); gr.addColorStop(0,'#2b333f'); gr.addColorStop(.45,'#59657a'); gr.addColorStop(.55,'#4a5568'); gr.addColorStop(1,'#272f3a'); g.fillStyle=gr; g.fillRect(x,0,32,h); }
