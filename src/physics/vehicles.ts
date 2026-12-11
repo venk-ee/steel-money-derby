@@ -92,7 +92,7 @@ export function applyDrive(car: Car,throttle: number,steer: number,brake: boolea
   if(throttle!==0&&car.alive){
     const top=car.stats.topSpeedMS*(0.55+powerMul*.45);
     let taper=1;
-    if(throttle>0&&fwdSpeed>top) taper=clamp(1-(fwdSpeed-top)/7,0,1);
+    if(throttle>0&&fwdSpeed>top) taper=clamp(1-(fwdSpeed-top)/4,0,1); // narrower taper: was /7, measured top speed overshot nominal by ~5 m/s
     if(throttle<0&&fwdSpeed<-9) taper=clamp(1-(-fwdSpeed-9)/4,0,1);
     force=car.stats.engineForce*throttle*powerMul*taper*(boosting?1.65:1)*((pd&&pd.doorL>60)?.9:1); // caved-in driver door: shaken driver, weaker throttle
   }
@@ -107,7 +107,7 @@ export function applyDrive(car: Car,throttle: number,steer: number,brake: boolea
     }
   }
   // steering, less lock at speed; bent tires pull the car
-  let maxSteer=lerp(.62,.17,clamp(Math.abs(fwdSpeed)/26,0,1));
+  let maxSteer=lerp(.62,.12,clamp(Math.abs(fwdSpeed)/26,0,1)); // was .17 high-speed end: measured turn radius 9.5m at ~17 m/s (target ~10-18m), calmer at speed
   if((pd&&pd.nose>55)||(car.lastHitZone==='front'&&car.damage>55)) maxSteer*=.8; // bent steering after heavy nose damage
   let steerBias=0;
   const tirePull=((car.tires[0]+car.tires[2])-(car.tires[1]+car.tires[3]))/200;
