@@ -57,9 +57,12 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, domElement: HTM
     _fwd.set(0, 0, -1).applyQuaternion(player.group.quaternion);
 
     if (mode === 1) {
-      player.group.localToWorld(_target.set(0, 1.02, 0.3));
+      // Ahead of the glasshouse on every body (greenhouse base front is >= -0.92), so the
+      // roof/windshield no longer fill the frame; look pitch puts the nose tip at the
+      // bottom edge only, with the road ahead clear.
+      player.group.localToWorld(_target.set(0, 0.98, -1.1));
       camera.position.lerp(_target, 1 - Math.exp(-dt * 30));
-      player.group.localToWorld(_look.set(0, 0.82, -12));
+      player.group.localToWorld(_look.set(0, 0.05, -8));
       camera.lookAt(_look);
       camera.fov = lerp(camera.fov, 68, 1 - Math.exp(-dt * 6));
       camera.updateProjectionMatrix();
@@ -83,6 +86,16 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, domElement: HTM
     const height = 3.1 + (player.damage > 70 ? 0.3 : 0);
     _target.copy(pos).addScaledVector(camFwd, -dist);
     _target.y = Math.max(pos.y + height, 1.3);
+    // Arena clamp (below) can shrink follow distance when backing to a wall; lift the
+    // target in proportion to the lost distance so the car stays framed. Computed on
+    // the desired target (rebuilt each frame) so the lift can't accumulate per frame.
+    {
+      const actualDist = Math.hypot(
+        clamp(_target.x, -ARENA.hw + 1, ARENA.hw - 1) - pos.x,
+        clamp(_target.z, -ARENA.hd + 1, ARENA.hd - 1) - pos.z,
+      );
+      if (actualDist < 4) _target.y += (dist - actualDist) * 0.55;
+    }
     camera.position.lerp(_target, 1 - Math.exp(-dt * 4.2));
     // Keep the chase cam inside the ring so backing toward a wall doesn't clip through it.
     camera.position.x = clamp(camera.position.x, -ARENA.hw + 1, ARENA.hw - 1);
