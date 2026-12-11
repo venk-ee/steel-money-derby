@@ -208,9 +208,11 @@
     /* Width-only small screens (pointer:fine) get no coarse-pointer hiding, so wrap within 92vw instead of clipping.
        Bottom clears the speedo, which the centred strip would otherwise paint over. */
     #ctrlHint{width:92vw;max-width:92vw;white-space:normal;text-align:center;font-size:11px;line-height:1.4;padding:6px 10px;bottom:96px}
-    /* Room for BOOST beside GAS/REV on narrow screens. */
-    #touchUI .tBtn{width:52px;height:52px;font-size:11px}
-    #touchUI .tBtn.big{width:64px;height:64px}
+    /* Room for BOOST beside GAS/REV on narrow screens. 46px buttons + 8px padding fit 390px:
+       left 2*46+10=102, right 4*46+3*10=214, paddings 16 -> 332px total. */
+    #touchUI{padding:0 8px 92px}
+    #touchUI .tBtn{width:46px;height:46px;font-size:11px}
+    #touchUI .tBtn.big{width:46px;height:46px}
   }
 
   .modal{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72)}

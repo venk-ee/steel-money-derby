@@ -65,7 +65,7 @@ export function spawnDebris(p: THREE.Vector3,count: number,power = 5){
   for(const d of debrisPool){
     if(spawned>=count) break;
     if(d.life>0) continue;
-    d.life=rand(1.2,2.4); d.mesh.visible=true;
+    d.life=rand(2.0,3.4); d.mesh.visible=true;
     d.mesh.position.copy(p); d.base.setScalar(rand(.85,1.9)); d.squash=1; d.hit=false;
     d.mesh.scale.copy(d.base);
     d.mesh.rotation.set(rand(0,3),rand(0,3),rand(0,3));
