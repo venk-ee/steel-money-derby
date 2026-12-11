@@ -30,6 +30,17 @@ export function createPhysicsCar(c: CarConfig,isPlayer: boolean,spawn: {x:number
   const body=new CANNON.Body({mass:stats.physicsMass,material:S.phys.chassis!,
     linearDamping:.06,angularDamping:.3,allowSleep:false});
   body.addShape(new CANNON.Box(new CANNON.Vec3(built.dims.wid/2,.34,built.dims.len/2)));
+  // Lower front/rear boxes (bottom flush with main box at -.34): extra low contact
+  // manifolds bias car-car contact points low, resisting nose-up climb onto decks.
+  body.addShape(new CANNON.Box(new CANNON.Vec3(built.dims.wid/2,.16,built.dims.len*.16)),new CANNON.Vec3(0,-.18,-built.dims.len*.34));
+  body.addShape(new CANNON.Box(new CANNON.Vec3(built.dims.wid/2,.16,built.dims.len*.16)),new CANNON.Vec3(0,-.18,built.dims.len*.34));
+  // Cabin collider over the roof slab (carMesh PROFILES roofF/roofR footprint, top at the
+  // visual roof height .44+cabH*.92+.035): without it a dropped car stands flush on the
+  // invisible main-box top, wheels sinking through the cabin mesh (roof stacking).
+  const cabRoof: Record<string,[number,number]>={muscle:[.43,.49],sedan:[-.14,.44],wagon:[.725,1.275],pickup:[-.26,.53],compact:[.24,.58]};
+  const cab= cabRoof[c.body]||cabRoof.muscle!;
+  const cabTop=.44+built.dims.cabH*.92+.035;
+  body.addShape(new CANNON.Box(new CANNON.Vec3(built.dims.wid*.38,(cabTop-.29)/2,cab[1])),new CANNON.Vec3(0,(cabTop+.29)/2,cab[0]));
   body.position.set(spawn.x,1.35,spawn.z);
   body.quaternion.setFromAxisAngle(new CANNON.Vec3(0,1,0),yaw);
   (body as unknown as { userData: { car: Car } }).userData={car};
