@@ -45,4 +45,5 @@ export const AI_NAMES: string[] = ['MAD MAXINE','BIG RED','DUSTER DAVE','GRANNY 
 export const AI_PERSONALITIES: Personality[] = ['aggressor','hunter','bully','survivor'];
 
 export const ARENA: { hw: number; hd: number } = { hw:50, hd:35 };
-export const RAMP: { pos: number[]; angle: number; half: number[] } = { pos:[39,1.05,0], angle:.34, half:[3.6,.12,2.7] };
+// Flush west (low) edge: posY = sin(angle)*half[0] = sin(.26)*3.6 ≈ 0.93, so the low edge sits at y≈0 instead of buried; high (east) edge ≈ 0.93+0.93 ≈ 1.85.
+export const RAMP: { pos: number[]; angle: number; half: number[] } = { pos:[39,0.93,0], angle:.26, half:[3.6,.12,2.7] };
