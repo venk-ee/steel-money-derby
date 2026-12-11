@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 
 import type { GameState } from './core/types';
+import type { PlayerInput, SteelMoneySnapshot } from './game/input';
 
 // Debug handles main.ts attaches to window (see ?debug in state.ts).
 interface SteelMoneyDebug {
@@ -9,6 +10,12 @@ interface SteelMoneyDebug {
   exitToGarage: () => void;
   crashRecords: () => unknown;
   audioState: () => unknown;
+  snapshot: () => SteelMoneySnapshot;
+  setInput: (o: Partial<PlayerInput> | null) => void;
+  teleportPlayer: (x: number, z: number, yaw?: number) => void;
+  setTimeScale: (x: number) => void;
+  reseed: (n: number) => void;
+  resetEpisode: (seed?: number) => void;
 }
 
 declare global {
