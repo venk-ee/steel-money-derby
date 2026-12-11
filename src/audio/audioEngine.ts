@@ -33,7 +33,7 @@ interface NoiseBurstOptions {
   delay?: number;
 }
 type GateName = 'crunch' | 'thud' | 'glass' | 'horn';
-type SampleCat = 'crash' | 'thud' | 'glass';
+type SampleCat = 'crash' | 'thud' | 'glass' | 'side' | 'deep' | 'scrape';
 
 let AC: AudioContext | null = null, masterGain: GainNode | null = null, engineNodes: EngineNodes | null = null, crowdNodes: CrowdNodes | null = null, skidNodes: SkidNodes | null = null, noiseBuf: AudioBuffer | null = null;
 const gates: Record<GateName, { t: number; v: number }> = { crunch: { t: 0, v: 0 }, thud: { t: 0, v: 0 }, glass: { t: 0, v: 0 }, horn: { t: 0, v: 0 } };
@@ -42,15 +42,25 @@ let impactEnds: number[] = []; // end times of recent impact voices, for the con
 // trimmed CC0 recordings; see ASSETS.md). Decoded lazily after the context
 // exists; until then, and if a file fails to load, the synthesized layers
 // below play on their own.
-const sampleBank: { crash: AudioBuffer[]; thud: AudioBuffer[]; glass: AudioBuffer[] } = { crash: [], thud: [], glass: [] };
+const sampleBank: { crash: AudioBuffer[]; thud: AudioBuffer[]; glass: AudioBuffer[]; side: AudioBuffer[]; deep: AudioBuffer[]; scrape: AudioBuffer[] } = { crash: [], thud: [], glass: [], side: [], deep: [], scrape: [] };
+// Debug counters for playImpactSound (exposed via getAudioDebugState).
+const impactPlayed: Record<string, number> = {};
+let lastImpact: { cat: string; pan: number | null; zone: string | null } | null = null;
 let crashLight: AudioBuffer | null = null, samplesPromise: Promise<void> | null = null, samplesDone = false;
 const SAMPLE_FILES: [SampleCat, string][] = [
   ['crash', 'assets/audio/crash-01.mp3'],
   ['crash', 'assets/audio/crash-02.mp3'],
+  ['crash', 'assets/audio/crash-03.mp3'],
   ['crash', 'assets/audio/crash-light.mp3'],
   ['thud', 'assets/audio/thud-01.mp3'],
   ['thud', 'assets/audio/thud-02.mp3'],
   ['glass', 'assets/audio/glass-01.mp3'],
+  ['side', 'assets/audio/side-01.mp3'],
+  ['side', 'assets/audio/side-02.mp3'],
+  ['deep', 'assets/audio/deep-01.mp3'],
+  ['deep', 'assets/audio/deep-02.mp3'],
+  ['scrape', 'assets/audio/scrape-01.mp3'],
+  ['scrape', 'assets/audio/scrape-02.mp3'],
 ];
 
 // A retrigger inside the window is allowed only when the new hit is clearly
@@ -168,7 +178,12 @@ function playSample(cat: SampleCat, v: number, t: number, dest: AudioNode | null
   const src = AC!.createBufferSource(); src.buffer = buf;
   const rate = rand(0.92, 1.07); src.playbackRate.value = rate;
   const g = AC!.createGain();
-  g.gain.value = cat === 'glass' ? 0.3 + v * 0.55 : 0.5 + v * 0.75;
+  g.gain.value =
+    cat === 'glass' ? 0.3 + v * 0.55 :
+    cat === 'side' ? 0.45 + v * 0.6 :
+    cat === 'deep' ? 0.55 + v * 0.75 :
+    cat === 'scrape' ? 0.22 + v * 0.35 :
+    0.5 + v * 0.75;
   src.connect(g); g.connect(dest || masterGain!);
   const dur = buf.duration / rate;
   src.start(t); src.stop(t + dur + 0.03);
@@ -219,9 +234,46 @@ export function getAudioDebugState(){
     state: AC.state,
     impactVoices: impactEnds.filter(e => e > AC!.currentTime).length,
     engine: !!engineNodes, skid: !!skidNodes, crowd: !!crowdNodes,
-    samples: { crash: sampleBank.crash.length, light: crashLight ? 1 : 0, thud: sampleBank.thud.length, glass: sampleBank.glass.length },
+    samples: { crash: sampleBank.crash.length, light: crashLight ? 1 : 0, thud: sampleBank.thud.length, glass: sampleBank.glass.length, side: sampleBank.side.length, deep: sampleBank.deep.length, scrape: sampleBank.scrape.length },
     samplesPending: !samplesDone,
+    impactPlayed: { ...impactPlayed },
+    lastImpact: lastImpact ? { ...lastImpact } : null,
   };
+}
+
+// Internal synth layers shared by playCrunch/playThud/playImpactSound.
+// toneDrop is left to the caller (its tuning differs per zone); hfScale
+// darkens the crunch recipe for side hits.
+function crunchLayers(v: number, t: number, dest: AudioNode, sampled: boolean, hfScale: number = 1): void {
+  if (sampled) {
+    // The recording carries the crash; only debris ticks are added on hard hits.
+    if (v > 0.55) for (let i = 0; i < 3; i++) noiseBurst({ type: 'bandpass', freq: rand(2000, 4500), q: 2, peak: 0.02 + v * 0.03, dur: 0.03, rate: rand(1.1, 1.6), delay: rand(0.08, 0.3) }, t, dest);
+    return;
+  }
+  noiseBurst({ type: 'highpass', freq: 2800 * hfScale, peak: 0.08 + v * 0.26, dur: 0.045, rate: rand(1, 1.3) }, t, dest);
+  const bright = 0.75 + v * 0.55, fc = rand(1500, 2300) * bright * hfScale;
+  noiseBurst({ type: 'bandpass', freq: fc, freqEnd: fc * 0.32, q: 1.1, peak: 0.1 + v * 0.36, dur: 0.16 + v * 0.3, rate: rand(0.8, 1.15) }, t, dest);
+  noiseBurst({ type: 'lowpass', freq: 1600 * hfScale, freqEnd: 140, peak: 0.08 + v * 0.28, dur: 0.25 + v * 0.35, rate: rand(0.5, 0.8) }, t, dest);
+  const f0 = rand(650, 1050) * hfScale;
+  for (const [ratio, g0, d0] of [[1, 0.09, 0.3], [2.02, 0.06, 0.21], [2.94, 0.04, 0.13], [4.1, 0.025, 0.08]]) {
+    ping(f0 * ratio * rand(0.99, 1.01), v * g0 * (0.7 + 0.6 * v), d0 * (0.6 + 0.5 * v), 'sine', t, dest);
+  }
+  if (v > 0.3) {
+    const n = 2 + Math.floor(v * 4);
+    for (let i = 0; i < n; i++) {
+      noiseBurst({ type: 'bandpass', freq: rand(2000, 4500), q: 2, peak: 0.02 + v * 0.035, dur: 0.03, rate: rand(1.1, 1.6), delay: rand(0.05, 0.3) }, t, dest);
+    }
+  }
+}
+
+function thudLayers(v: number, t: number, dest: AudioNode, sampled: boolean): void {
+  if (sampled) return;
+  noiseBurst({ type: 'lowpass', freq: 520, freqEnd: 110, peak: 0.12 + v * 0.36, dur: 0.3 + v * 0.3, rate: rand(0.45, 0.7) }, t, dest);
+  if (v > 0.4) {
+    for (let i = 0; i < 2; i++) {
+      noiseBurst({ type: 'bandpass', freq: rand(300, 600), q: 1, peak: 0.03 + v * 0.04, dur: 0.05, rate: rand(0.5, 0.9), delay: rand(0.04, 0.14) }, t, dest);
+    }
+  }
 }
 
 // Layered car-hit sound: click transient, sub thump, sweeping crunch body,
@@ -235,25 +287,7 @@ export function playCrunch(intensity: number, distM?: number, pan?: number): voi
   scheduleCleanup(chain, 0.9);
   const sampled = playSample('crash', v, t, dest);
   toneDrop(dest, t, rand(105, 145), rand(32, 48), sampled ? 0.05 + v * 0.13 : 0.16 + v * 0.4, 0.18 + v * 0.14);
-  if (sampled) {
-    // The recording carries the crash; only debris ticks are added on hard hits.
-    if (v > 0.55) for (let i = 0; i < 3; i++) noiseBurst({ type: 'bandpass', freq: rand(2000, 4500), q: 2, peak: 0.02 + v * 0.03, dur: 0.03, rate: rand(1.1, 1.6), delay: rand(0.08, 0.3) }, t, dest);
-    return;
-  }
-  noiseBurst({ type: 'highpass', freq: 2800, peak: 0.08 + v * 0.26, dur: 0.045, rate: rand(1, 1.3) }, t, dest);
-  const bright = 0.75 + v * 0.55, fc = rand(1500, 2300) * bright;
-  noiseBurst({ type: 'bandpass', freq: fc, freqEnd: fc * 0.32, q: 1.1, peak: 0.1 + v * 0.36, dur: 0.16 + v * 0.3, rate: rand(0.8, 1.15) }, t, dest);
-  noiseBurst({ type: 'lowpass', freq: 1600, freqEnd: 140, peak: 0.08 + v * 0.28, dur: 0.25 + v * 0.35, rate: rand(0.5, 0.8) }, t, dest);
-  const f0 = rand(650, 1050);
-  for (const [ratio, g0, d0] of [[1, 0.09, 0.3], [2.02, 0.06, 0.21], [2.94, 0.04, 0.13], [4.1, 0.025, 0.08]]) {
-    ping(f0 * ratio * rand(0.99, 1.01), v * g0 * (0.7 + 0.6 * v), d0 * (0.6 + 0.5 * v), 'sine', t, dest);
-  }
-  if (v > 0.3) {
-    const n = 2 + Math.floor(v * 4);
-    for (let i = 0; i < n; i++) {
-      noiseBurst({ type: 'bandpass', freq: rand(2000, 4500), q: 2, peak: 0.02 + v * 0.035, dur: 0.03, rate: rand(1.1, 1.6), delay: rand(0.05, 0.3) }, t, dest);
-    }
-  }
+  crunchLayers(v, t, dest, sampled, 1);
 }
 
 // Wall/dirt hit: no metal modes, longer low tail, faint gravel ticks.
@@ -266,13 +300,49 @@ export function playThud(intensity: number, distM?: number, pan?: number): void 
   scheduleCleanup(chain, 0.8);
   const sampled = playSample('thud', v, t, dest);
   toneDrop(dest, t, rand(80, 105), rand(30, 42), sampled ? 0.06 + v * 0.13 : 0.18 + v * 0.38, 0.24 + v * 0.16);
-  if (sampled) return;
-  noiseBurst({ type: 'lowpass', freq: 520, freqEnd: 110, peak: 0.12 + v * 0.36, dur: 0.3 + v * 0.3, rate: rand(0.45, 0.7) }, t, dest);
-  if (v > 0.4) {
-    for (let i = 0; i < 2; i++) {
-      noiseBurst({ type: 'bandpass', freq: rand(300, 600), q: 1, peak: 0.03 + v * 0.04, dur: 0.05, rate: rand(0.5, 0.9), delay: rand(0.04, 0.14) }, t, dest);
-    }
+  thudLayers(v, t, dest, sampled);
+}
+
+// Direction-dependent impact: timbre follows which zone took the hit.
+// zone null = wall hit. Synth fallbacks reuse the crunch/thud recipes.
+export function playImpactSound(intensity: number, distM: number | undefined, pan: number | undefined, zone: 'front' | 'rear' | 'side' | null): void {
+  if (!AC || !save.sound) return;
+  const v = clamp(intensity || 0, 0, 1);
+  if (!gate('crunch', v, 55) || !voiceSlot(v, 1.0)) return;
+  const t = AC.currentTime;
+  const chain = spatialChain(distM, pan), dest = chain ? chain.input : masterGain!;
+  scheduleCleanup(chain, 1.3);
+  let cat = 'synth';
+  let scraped = false;
+  if (zone === 'front') {
+    const sampled = playSample('crash', v, t, dest);
+    toneDrop(dest, t, rand(105, 145), rand(32, 48), sampled ? 0.05 + v * 0.13 : 0.16 + v * 0.4, 0.18 + v * 0.14);
+    crunchLayers(v, t, dest, sampled, 1);
+    cat = sampled ? 'crash' : 'synth';
+  } else if (zone === 'side') {
+    const sampled = playSample('side', v, t, dest);
+    toneDrop(dest, t, rand(95, 125), rand(30, 45), sampled ? 0.05 + v * 0.12 : 0.14 + v * 0.35, 0.18 + v * 0.14);
+    crunchLayers(v, t, dest, sampled, 0.65);
+    if (Math.random() < 0.45) scraped = playSample('scrape', v, t, dest);
+    cat = sampled ? 'side' : 'synth';
+  } else if (zone === 'rear') {
+    let sampled = playSample('deep', v, t, dest);
+    let usedCat: SampleCat = 'deep';
+    if (!sampled) { sampled = playSample('thud', v, t, dest); usedCat = 'thud'; }
+    toneDrop(dest, t, rand(70, 95), rand(26, 38), sampled ? 0.07 + v * 0.16 : 0.18 + v * 0.4, 0.26 + v * 0.18);
+    thudLayers(v, t, dest, sampled);
+    cat = sampled ? usedCat : 'synth';
+  } else {
+    const primary: SampleCat = v >= 0.55 ? 'deep' : 'thud';
+    const sampled = playSample(primary, v, t, dest);
+    toneDrop(dest, t, rand(80, 105), rand(30, 42), sampled ? 0.06 + v * 0.13 : 0.18 + v * 0.38, 0.24 + v * 0.16);
+    thudLayers(v, t, dest, sampled);
+    if (v >= 0.5 && Math.random() < 0.4) scraped = playSample('scrape', v, t, dest);
+    cat = sampled ? primary : 'synth';
   }
+  impactPlayed[cat] = (impactPlayed[cat] || 0) + 1;
+  if (scraped) impactPlayed['scrape'] = (impactPlayed['scrape'] || 0) + 1;
+  lastImpact = { cat, pan: pan ?? null, zone: zone ?? null };
 }
 
 // Glass break: crack + cluster + quiet ring modes + falling fragments,

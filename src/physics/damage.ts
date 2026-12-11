@@ -4,7 +4,7 @@ import { clamp, rand } from '../core/utils';
 import { S } from '../core/state';
 import { applyDamageVisual, deformCar, DETACH_BUMPER_PANEL, DETACH_DOOR_PANEL, DEFORM_MIN_SPEED_MS } from '../three/carMesh';
 import { spawnSparks, spawnDebris, spawnDust, forEachLiveDebris, kickDebris } from '../three/particles';
-import { playCrunch, playThud, playGlass, playHorn, playCheer } from '../audio/audioEngine';
+import { playCrunch, playThud, playGlass, playHorn, playCheer, playImpactSound } from '../audio/audioEngine';
 import { recordContact } from './collisionCapture';
 import { showPopup, addFeed, flashDamage } from '../ui/hud';
 import type { Car, PanelDamage } from '../core/types';
@@ -117,7 +117,7 @@ export function updateDebrisInteractions(cars: Car[]): void{
       applyDamageVisual(car);
       checkDetachments(car,prevPanels,speed);
       const pd=S.playerCar?p.distanceTo(S.playerCar.group.position):30;
-      playThud(clamp(speed/16,0,1)*clamp(1.15-pd/75,.12,1),pd,0);
+      playThud(clamp(speed/16,0,1)*clamp(1.15-pd/75,.12,1),pd,panTowardPlayer(p));
       if(car.isPlayer) S.shake=Math.min(.7,S.shake+.05);
       if(car.alive&&car.damage>=100) killCar(car,null);
     });
@@ -142,7 +142,7 @@ export function handleCollision(car: Car,e: CollideEventLike): void{
   if(S.mode!=='racing'){ // slow-mo aftermath: sparks/sound only, no post-payout scoring
     const pd=S.playerCar?_cp.distanceTo(S.playerCar.group.position):30;
     spawnSparks(_cp,clamp(Math.round(impact*2.2),5,40),4+impact*.55);
-    (otherCar?playCrunch:playThud)(clamp(impact/15,0,1)*clamp(1.15-pd/75,.12,1),pd,0);
+    (otherCar?playCrunch:playThud)(clamp(impact/15,0,1)*clamp(1.15-pd/75,.12,1),pd,panTowardPlayer(_cp));
     return;
   }
 
@@ -224,7 +224,7 @@ export function handleCollision(car: Car,e: CollideEventLike): void{
   if(impact>4.5) spawnDebris(_cp,clamp(Math.round(impact*.9),2,12),3+impact*.4);
   spawnDust(_cp,0,0,impact>6?4:1);
   const pan=panTowardPlayer(_cp);
-  (attacker?playCrunch:playThud)(clamp(impact/15,0,1)*clamp(1.15-pDist/75,.12,1),pDist,pan); // crunch for car hits, thud otherwise
+  playImpactSound(clamp(impact/15,0,1)*clamp(1.15-pDist/75,.12,1),pDist,pan,attacker?lastHitZone:null); // timbre follows victim zone; null = wall
   if(attacker&&impact>7&&(lastHitZone==='front'||(victim.panelDamage?.roof||0)>20)) playGlass(clamp(impact/14,0,1)*clamp(1.15-pDist/75,.12,1),pDist,pan);
   if(victim.isPlayer||(attacker&&attacker.isPlayer)) S.shake=Math.min(.7,S.shake+impact*.028);
   if(victim.alive && victim.damage>=100) killCar(victim,attacker);
