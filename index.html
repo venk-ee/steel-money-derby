@@ -174,26 +174,40 @@
     #topBar{height:56px;padding:0 10px}
     .scrapPill{padding:6px 9px;font-size:12px;white-space:nowrap}
     .iconBtn{padding:6px 8px;font-size:11px;min-height:44px;white-space:nowrap}
-    .sw{width:40px;height:40px}
-    .segBtn{padding:12px 4px}
+    .sw{width:44px;height:44px}
+    .segBtn{padding:12px 4px;min-height:48px}
+    #randomBtn{min-height:44px}
     #startBtn{padding:16px 10px;font-size:17px}
     #repairBtn{padding:12px}
     /* #garageUI ancestor raises specificity so the later unconditional #quickRow{display:flex} cannot override this on mobile. */
     #garageHint,#garageUI #quickRow{display:none}
     .optBtn{min-height:52px}
     .optBtn .nm{font-size:13px}
-    #playerPanel{width:180px}
-    #scorePanel{width:170px}
+    /* Top row reflowed for 390px: narrow panels side by side, race clock below them (see #raceClock). */
+    #playerPanel{width:140px;padding:8px 10px}
+    #scorePanel{width:132px;padding:8px 10px}
+    /* Compact health rows so the bars stay usable inside the 140px panel. */
+    #playerPanel .hRow{grid-template-columns:44px 1fr 28px;gap:5px;margin:2px 0;font-size:10px;letter-spacing:1px}
+    #playerPanel .hRow .val{font-size:12px}
     #scoreTxt{font-size:20px}
+    #scrapRunTxt{font-size:10px;letter-spacing:0;margin:2px 0 5px}
+    #standings{font-size:10px;letter-spacing:0}
+    #standings li{gap:6px;padding:1px 0}
     #speedTxt{font-size:40px}
     #minimapWrap{display:none}
     #carHealthPanel{display:none}
-    /* HUD overflow guard: keep the feed under the score panel and clear of the speedo. */
-    #feed{width:170px;top:190px;max-height:max(0px,calc(100vh - 285px));overflow:hidden}
+    /* HUD overflow guard: keep the feed under the score panel and clear of the speedo.
+       Top sits below the repositioned race clock; the max-height offset keeps the same bottom limit as before. */
+    #feed{width:170px;top:252px;max-height:max(0px,calc(100vh - 347px));overflow:hidden}
     #standings li:nth-child(n+4){display:none}
-    #raceClock{padding:5px 16px}
-    #timerTxt{font-size:22px}
-    #aliveTxt{font-size:10px}
+    /* Clock centred below both top panels, font 20px. Top clears the score panel's measured bottom
+       plus its standings-wrap variance at 390px (a top near 128px would sit inside the score panel). */
+    #raceClock{top:198px;padding:5px 14px}
+    #timerTxt{font-size:20px}
+    #aliveTxt{font-size:10px;letter-spacing:1.5px}
+    /* Width-only small screens (pointer:fine) get no coarse-pointer hiding, so wrap within 92vw instead of clipping.
+       Bottom clears the speedo, which the centred strip would otherwise paint over. */
+    #ctrlHint{width:92vw;max-width:92vw;white-space:normal;text-align:center;font-size:11px;line-height:1.4;padding:6px 10px;bottom:96px}
     /* Room for BOOST beside GAS/REV on narrow screens. */
     #touchUI .tBtn{width:52px;height:52px;font-size:11px}
     #touchUI .tBtn.big{width:64px;height:64px}
@@ -258,6 +272,9 @@
   #panelToggle{display:none}
   @media (max-width:900px){
     .collapseBtn,.panelRail{display:none!important}
+    /* .hudCarName/#kosLine are defined above this block, so their ≤900 overrides must live here to win on source order. */
+    .hudCarName{font-size:11px;letter-spacing:.8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:4px}
+    #kosLine{font-size:10px;letter-spacing:1px;margin-bottom:4px}
   }
 </style>
 </head>
