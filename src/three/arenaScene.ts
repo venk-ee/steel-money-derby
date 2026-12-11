@@ -19,12 +19,12 @@ export function buildArena(){
   const moon=new THREE.DirectionalLight(0xbdd4ff,2.15);
   moon.position.set(-45,60,-30); moon.castShadow=true;
   moon.shadow.mapSize.set(2048,2048);
-  moon.shadow.camera.left=-60; moon.shadow.camera.right=60; moon.shadow.camera.top=55; moon.shadow.camera.bottom=-55;
+  moon.shadow.camera.left=-70; moon.shadow.camera.right=70; moon.shadow.camera.top=62; moon.shadow.camera.bottom=-62;
   moon.shadow.camera.far=180; moon.shadow.bias=-.0006; moon.shadow.normalBias=.06;
   s.add(moon);
-  // r160 physical lights (candela + decay). Spots: 1700/~62^1.6≈2.4 at centre, but angle .62 +
+  // r160 physical lights (candela + decay). Spots: 1700/~67^1.6≈2.0 at centre, but angle .62 +
   // penumbra .9 spread it into a soft pool instead of a stamped disc; decay 1.6 gentles falloff.
-  [[-46,-32],[46,-32],[-46,32],[46,32]].forEach(([x,z],i)=>{
+  [[-(ARENA.hw+4),-(ARENA.hd+3)],[ARENA.hw+4,-(ARENA.hd+3)],[-(ARENA.hw+4),ARENA.hd+3],[ARENA.hw+4,ARENA.hd+3]].forEach(([x,z],i)=>{
     if(i===0||i===3){ // diagonal pair: real SpotLights aimed centre-ish so their pools overlap mid-ring
       const sp=new THREE.SpotLight(0xffd9a0,1700,120,.62,.9,1.6);
       // Targets pulled 30% toward centre with a ±3 m offset, spreading the two pools toward opposite halves.
@@ -42,14 +42,16 @@ export function buildArena(){
   outer.rotation.x=-Math.PI/2; outer.position.y=-.05; outer.receiveShadow=true; s.add(outer);
   const mud=new THREE.Mesh(new THREE.PlaneGeometry(ARENA.hw*2+18,ARENA.hd*2+18),
     new THREE.MeshStandardMaterial({map:mudTex,roughness:.87,metalness:.05,color:0xc9b295}));
-  mud.rotation.x=-Math.PI/2; mud.position.y=.01; mud.receiveShadow=true; s.add(mud);
+  mud.rotation.x=-Math.PI/2; mud.position.y=0; mud.receiveShadow=true; s.add(mud); // mud at y=0: base layer, lines/puddles float above it
 
   const lineMat=std(0xe8e2d2,.8,.02);
+  lineMat.polygonOffset=true; lineMat.polygonOffsetFactor=-1; lineMat.polygonOffsetUnits=-1; // pulled toward camera in depth: lines win over mud without fighting it
   [[0,-ARENA.hd,ARENA.hw*2,.35],[0,ARENA.hd,ARENA.hw*2,.35],[-ARENA.hw,0,.35,ARENA.hd*2],[ARENA.hw,0,.35,ARENA.hd*2]].forEach(([x,z,w,d])=>{
     const l=new THREE.Mesh(new THREE.PlaneGeometry(w,d),lineMat);
-    l.rotation.x=-Math.PI/2; l.position.set(x,.035,z); s.add(l);
+    l.rotation.x=-Math.PI/2; l.position.set(x,.025,z); s.add(l); // .025 above mud (y=0), offset above does the rest
   });
   const pudMat=std(0x18242f,.05,.15,{transparent:true,opacity:.82});
+  pudMat.polygonOffset=true; pudMat.polygonOffsetFactor=-2; pudMat.polygonOffsetUnits=-2; // stronger pull than lines: puddles sit above lines/mud in depth
   pudMat.userData.keepEnv=true; pudMat.envMapIntensity=.5; // still glints, but no longer a grey mirror (keepEnv opts out of the .25 night traversal)
   for(let i=0;i<9;i++){
     const pudGeo=new THREE.CircleGeometry(rand(1.4,3.6),24);
@@ -60,7 +62,7 @@ export function buildArena(){
       const th=Math.atan2(py,px), js=1+.16*Math.sin(3*th+s1)+.10*Math.sin(5*th+s2)+.07*Math.sin(9*th+s3);
       pp.setXY(k,px*js,py*js); }
     const p=new THREE.Mesh(pudGeo,pudMat);
-    p.rotation.x=-Math.PI/2; p.position.set(rand(-ARENA.hw+6,ARENA.hw-6),.03+(i%3)*.003,rand(-ARENA.hd+5,ARENA.hd-5));
+    p.rotation.x=-Math.PI/2; p.position.set(rand(-ARENA.hw+6,ARENA.hw-6),.045+(i%3)*.006,rand(-ARENA.hd+5,ARENA.hd-5)); // lifted clear of lines (.025) so puddle/lines/mud stay separated
     p.scale.y=.55; p.receiveShadow=true; s.add(p);
   }
   const pileMat=std(0x4a3520,1,.02,{flatShading:true});
@@ -127,7 +129,7 @@ export function buildArena(){
   const chevTex=canvasTex(256,256,(g,w,h)=>{ g.fillStyle='#8a6d2f'; g.fillRect(0,0,w,h); g.fillStyle='#1c1c1e';
     for(let y=-40;y<h+40;y+=64){ g.beginPath(); g.moveTo(0,y+40); g.lineTo(w/2,y); g.lineTo(w,y+40); g.lineTo(w,y+64); g.lineTo(w/2,y+24); g.lineTo(0,y+64); g.fill(); } },2,1);
   const chev=new THREE.Mesh(new THREE.PlaneGeometry(RAMP.half[0]*2,RAMP.half[2]*2),new THREE.MeshStandardMaterial({map:chevTex,roughness:.8}));
-  chev.rotation.x=-Math.PI/2; chev.position.y=.085; rampG.add(chev);
+  chev.rotation.x=-Math.PI/2; chev.position.y=.10; rampG.add(chev); // y .10 vs slab top .07: .03 clear separation, no z-fight
   const legE1=box(.18,2.1,.18,darkSteelMat,0,0,0,s); legE1.position.set(RAMP.pos[0]+3.2,1.0,-2.4);
   const legE2=legE1.clone(); legE2.position.z=2.4; s.add(legE2);
 
@@ -154,14 +156,14 @@ export function buildArena(){
   banner.position.set(0,8.8,-ARENA.hd-5.2); s.add(banner); // high sign: crowd rows stay visible below it
   const banner2=new THREE.Mesh(new THREE.PlaneGeometry(34,5.5),new THREE.MeshBasicMaterial({map:bannerTex}));
   banner2.position.set(0,8.8,ARENA.hd+6.5); banner2.rotation.y=Math.PI; s.add(banner2); // raised clear of trackside rows, mirrors north banner
-  // Stepped earth bank grounds trackside rows 1-3: after the PI turn their feet are z=36.6/38.7/40.8 at y=1.05/2.1/3.15; row 0 stands on outer ground.
+  // Stepped earth bank grounds trackside rows 1-3: after the PI turn their feet are z=hd+7.6/9.7/11.8 at y=1.05/2.1/3.15; row 0 stands on outer ground.
   const bankMat=std(0x5f4a33,.95,.02); // lifted from near-black: risers must read as steps through the fence/back view
-  [[1.05,36.7],[2.1,38.8],[3.15,40.9]].forEach(([top,z])=>box(76,top,2.1,bankMat,0,top/2,z,s));
+  [[1.05,ARENA.hd+7.7],[2.1,ARENA.hd+9.8],[3.15,ARENA.hd+11.9]].forEach(([top,z])=>box(76,top,2.1,bankMat,0,top/2,z,s));
   initTracksideCrowd(s);
 
   const lampMat=new THREE.MeshBasicMaterial({color:0xfff2cf});
   lampMat.color.setRGB(2.2,2.0,1.7); // HDR >1: heads bloom slightly under post instead of flat white rectangles
-  [[-50,-36],[50,-36],[-50,36],[50,36]].forEach(([x,z])=>{
+  [[-(ARENA.hw+8),-(ARENA.hd+7)],[ARENA.hw+8,-(ARENA.hd+7)],[-(ARENA.hw+8),ARENA.hd+7],[ARENA.hw+8,ARENA.hd+7]].forEach(([x,z])=>{
     const g=new THREE.Group(); g.position.set(x,0,z); s.add(g);
     const pole=new THREE.Mesh(new THREE.CylinderGeometry(.22,.3,13,10),darkSteelMat); pole.position.y=6.5; pole.castShadow=true; g.add(pole);
     box(3.4,.9,.4,darkSteelMat,0,13,-.2,g);
@@ -200,7 +202,7 @@ export function buildArena(){
       }`,
     transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.FrontSide, fog:false,
   });
-  [[-50,-36],[50,-36],[-50,36],[50,36]].forEach(([x,z])=>{
+  [[-(ARENA.hw+8),-(ARENA.hd+7)],[ARENA.hw+8,-(ARENA.hd+7)],[-(ARENA.hw+8),ARENA.hd+7],[ARENA.hw+8,ARENA.hd+7]].forEach(([x,z])=>{
     const head=new THREE.Vector3(x,13,z), target=new THREE.Vector3(-x*.45,0,-z*.45).lerp(new THREE.Vector3(x,13,z),.15);
     const beam=new THREE.Mesh(new THREE.ConeGeometry(8,head.distanceTo(target),24,1,true),beamMat);
     beam.position.copy(head).add(target).multiplyScalar(.5);
@@ -209,7 +211,7 @@ export function buildArena(){
   });
 
   const wreckCols=['#9333ea','#eab308','#dc2626'];
-  [[-52,10,.7],[54,-8,2.2],[-20,45.5,3.4]].forEach(([x,z,ry],i)=>{ // wreck 3 nudged south: at z42 its nose buried in the new bank (back face z41.95)
+  [[-(ARENA.hw+10),10,.7],[ARENA.hw+12,-8,2.2],[-20,ARENA.hd+16.5,3.4]].forEach(([x,z,ry],i)=>{ // wreck 3 nudged south clear of the bank (back face now at hd+12.95)
     const wc: CarConfig={body:i===1?'sedan':'muscle',engine:'v8',drive:'rwd',front:'stock',rear:'stock',cage:'none',tires:'slick',color:wreckCols[i],accent:'#111827',number:'66',name:'WRECK',rust:85};
     const wm=buildCarMesh(wc);
     wm.group.position.set(x,.62,z); wm.group.rotation.y=ry; wm.group.scale.y=.82;
@@ -229,7 +231,7 @@ export function buildArena(){
       mesh.material=Array.isArray(mesh.material)?mesh.material.map(recolour):recolour(mesh.material);
     });
     tuneWebProp(wreck);
-    wreck.position.set(-54,0,-14); wreck.rotation.y=.9; wreck.scale.setScalar(1.05); // true-metre file, front +Z: yaw is purely aesthetic here
+    wreck.position.set(-(ARENA.hw+12),0,-14); wreck.rotation.y=.9; wreck.scale.setScalar(1.05); // true-metre file, front +Z: yaw is purely aesthetic here
     s.add(wreck);
   }, undefined, ()=>{});
   // Web Quaternius sports coupe opposite the sedan (east side); silent fallback: other wrecks stay as-is.
@@ -247,7 +249,7 @@ export function buildArena(){
       mesh.material=Array.isArray(mesh.material)?mesh.material.map(recolour):recolour(mesh.material);
     });
     tuneWebProp(sports);
-    sports.position.set(56,.01,16); sports.rotation.y=-2.3; // wheels sit 1cm under in the file: lift .01; front +Z, nose angled at the ring
+    sports.position.set(ARENA.hw+14,.01,16); sports.rotation.y=-2.3; // wheels sit 1cm under in the file: lift .01; front +Z, nose angled at the ring
     s.add(sports);
   }, undefined, ()=>{});
   const treeMat=std(0x14261a,1,.02), trunkMat=std(0x3a2a18,.95,.02);

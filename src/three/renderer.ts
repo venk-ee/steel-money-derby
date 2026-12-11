@@ -56,7 +56,8 @@ export function createRendererAndCamera(): { renderer: THREE.WebGLRenderer; came
   renderer.toneMappingExposure = 1.12;
   document.getElementById('sceneWrap')!.appendChild(renderer.domElement);
 
-  const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 600);
+  // Near 0.3 (far stays 600: stars r=280 / moon ~260 stay inside) tightens depth precision against z-fighting.
+  const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 600);
   camera.position.set(8.5, 4.2, 9.5);
 
   addEventListener('resize', () => {
