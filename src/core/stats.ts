@@ -1,12 +1,11 @@
 import { clamp } from './utils';
 import { BODIES, ENGINES, DRIVES, BUMPERS_F, BUMPERS_R, CAGES, TIRES } from './parts';
 import type { CarConfig, CarStats } from './types';
-// Turns a parts config into drive/physics/display stats.
 export function computeStats(c: CarConfig): CarStats {
   const b=BODIES[c.body], e=ENGINES[c.engine], d=DRIVES[c.drive], bf=BUMPERS_F[c.front], br=BUMPERS_R[c.rear], cg=CAGES[c.cage], t=TIRES[c.tires];
   const massKg = Math.round(b.mass + e.mass + (d.mass||0) + bf.mass + br.mass + cg.mass);
   const physicsMass = massKg/10;
-  const topSpeedMS = 17 + e.top*13;              // m/s
+  const topSpeedMS = 17 + e.top*13;
   const topMph = Math.round(topSpeedMS*2.237*b.handling**0.1);
   const armor = clamp(18 + b.nose*3 + bf.armor + br.armor*.7 + cg.armor, 5, 100);
   const handling = clamp(b.handling * d.grip * (t.friction/6) * 62, 8, 100);

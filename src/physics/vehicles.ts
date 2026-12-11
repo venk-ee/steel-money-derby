@@ -10,7 +10,6 @@ import type { CollideEventLike } from './damage';
 import { yawForDir } from './world';
 import { ARENA } from '../core/parts';
 import type { Car, CarConfig, Personality } from '../core/types';
-// Physics cars (cannon-es RaycastVehicle): creation, driving forces, and mesh sync.
 function makeSmokeSprite(color: THREE.ColorRepresentation): THREE.Sprite{
   const m=new THREE.SpriteMaterial({map:softCircleTex,color,transparent:true,opacity:0,depthWrite:false});
   const sp=new THREE.Sprite(m); sp.scale.set(1,1,1); return sp;
@@ -65,7 +64,6 @@ export function createPhysicsCar(c: CarConfig,isPlayer: boolean,spawn: {x:number
   vehicle.addToWorld(S.world!);
   car.vehicle=vehicle;
 
-  // smoke / fire sprites on the hood
   car.smoke=makeSmokeSprite(0x6a6a72); car.smoke.position.set(0,.62,-built.dims.len*.3); built.group.add(car.smoke);
   car.fire=makeSmokeSprite(0xff7a18); car.fire.material.blending=THREE.AdditiveBlending;
   car.fire.position.set(0,.66,-built.dims.len*.3); built.group.add(car.fire);
@@ -122,11 +120,11 @@ export function applyDrive(car: Car,throttle: number,steer: number,brake: boolea
   }
   // steering, less lock at speed; bent tires pull the car
   let maxSteer=lerp(.62,.12,clamp(Math.abs(fwdSpeed)/26,0,1)); // was .17 high-speed end: measured turn radius 9.5m at ~17 m/s (target ~10-18m), calmer at speed
-  if((pd&&pd.nose>55)||(car.lastHitZone==='front'&&car.damage>55)) maxSteer*=.8; // bent steering after heavy nose damage
+  if((pd&&pd.nose>55)||(car.lastHitZone==='front'&&car.damage>55)) maxSteer*=.8;
   let steerBias=0;
   const tirePull=((car.tires[0]+car.tires[2])-(car.tires[1]+car.tires[3]))/200;
   const panelPull=pd?(((pd.wheelFL||0)-(pd.wheelFR||0))/100):0; // +ve = left front wheel panel worse
-  if(Math.min(...car.tires)<35||(pd&&(pd.wheelFL>40||pd.wheelFR>40))) steerBias=clamp(-(tirePull+panelPull*.5)*.35,-.16,.16); // pull toward the damaged side
+  if(Math.min(...car.tires)<35||(pd&&(pd.wheelFL>40||pd.wheelFR>40))) steerBias=clamp(-(tirePull+panelPull*.5)*.35,-.16,.16);
   const steerVal=clamp(steer*maxSteer+steerBias*maxSteer,-maxSteer,maxSteer);
   v.setSteeringValue(steerVal,0); v.setSteeringValue(steerVal,1);
   v.setSteeringValue(0,2); v.setSteeringValue(0,3);
@@ -138,7 +136,7 @@ export function applyDrive(car: Car,throttle: number,steer: number,brake: boolea
   for(let i=0;i<4;i++) v.setBrake(handbrake?(i<2?0:handRearBrake):brakeF,i);
   // handbrake: rear frictionSlip fixed at 1.15 (front keeps stats friction), so the rear breaks loose
   let slip=handbrake?1.15:car.stats.friction*(Math.min(...car.tires)<25?.62:1);
-  if((pd&&pd.rear>45)||(car.lastHitZone==='rear'&&car.damage>45)) slip*=.85; // rear panel damage loosens the tail
+  if((pd&&pd.rear>45)||(car.lastHitZone==='rear'&&car.damage>45)) slip*=.85;
   v.wheelInfos[2].frictionSlip=slip; v.wheelInfos[3].frictionSlip=slip;
   v.wheelInfos[0].frictionSlip=statsFrictionFront(car);
   v.wheelInfos[1].frictionSlip=statsFrictionFront(car);
@@ -173,10 +171,10 @@ export function syncCarMesh(car: Car): void{
   car._feelT=now;
   const v=car.body.velocity;
   if(!car._prevVel) car._prevVel={x:v.x,z:v.z};
-  const ax=(v.x-car._prevVel.x)/dt, az=(v.z-car._prevVel.z)/dt; // m/s^2, world XZ
+  const ax=(v.x-car._prevVel.x)/dt, az=(v.z-car._prevVel.z)/dt;
   car._prevVel.x=v.x; car._prevVel.z=v.z;
   frontVector(car,_fv);
-  const fl=Math.hypot(_fv.x,_fv.z)||1, fx=_fv.x/fl, fz=_fv.z/fl; // heading (XZ unit)
+  const fl=Math.hypot(_fv.x,_fv.z)||1, fx=_fv.x/fl, fz=_fv.z/fl;
   const accelLong=ax*fx+az*fz;
   const accelLat=ax*(-fz)+az*fx; // right = forward x up, XZ components
   const k=clamp(dt*8,0,1); // smoothing factor (~120 ms time constant)

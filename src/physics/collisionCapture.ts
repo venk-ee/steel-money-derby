@@ -42,11 +42,11 @@ interface PendingContact {
 
 let enabled = false;
 let attachedWorld: CANNON.World | null = null;
-let seq = 0;                // completed internal steps (postStep count)
+let seq = 0;
 let dedupStep = -1;
 const rings = new Map<number, Array<CarSnapshot | null>>();    // carId -> Array(RING_SIZE) of {seq, vel, angVel, quat}
-const pending: PendingContact[] = [];         // contacts awaiting their "after" snapshot
-const records: CrashRecord[] = [];         // finished plain-data log records
+const pending: PendingContact[] = [];
+const records: CrashRecord[] = [];
 const seenThisStep = new Set<string>();
 
 function copyVec(v: Vec3Like): Vec3Like { return { x: v.x, y: v.y, z: v.z }; }
@@ -138,7 +138,7 @@ export function flushCollisionCapture(): void {
     const afterA = snapshotAt(p.carA.id, p.step + 1);
     const afterB = p.carB ? snapshotAt(p.carB.id, p.step + 1) : null;
     if (!afterA || (p.carB && !afterB)) {
-      if (seq - p.step > MAX_PENDING_AGE) pending.splice(i, 1); // dropped; logged nowhere
+      if (seq - p.step > MAX_PENDING_AGE) pending.splice(i, 1);
       continue;
     }
     pending.splice(i, 1);
@@ -169,5 +169,4 @@ export function flushCollisionCapture(): void {
   }
 }
 
-// Plain-data records for console inspection via window.__steelMoney (debug only).
 export function getCaptureRecords(): CrashRecord[] { return records; }

@@ -16,7 +16,6 @@ interface BuilderHooks {
   onToggleSound?: () => void;
   onExitToGarage?: () => void;
 }
-// Garage builder UI: part selection, stat panel, and garage controls.
 let builderHooks: BuilderHooks = {};
 function isOwned(cat: string,id: string,def: { cost: number }): boolean { return def.cost===0 || save.owned[cat+':'+id]; }
 const PART_DEFS: Record<PartKey, Record<string, AnyPartDef>>={body:BODIES,engine:ENGINES,drive:DRIVES,front:BUMPERS_F,rear:BUMPERS_R,cage:CAGES,tires:TIRES};
@@ -112,7 +111,7 @@ export function populateOptions(): void {
   };
   mkSw('colorSwatches',PAINTS,v=>{ S.cfg.color=v; ($('colorInput') as HTMLInputElement).value=v; persist(); refreshShowcase(); refreshSelections(); });
   mkSw('accentSwatches',ACCENTS,v=>{ S.cfg.accent=v; persist(); refreshShowcase(); refreshSelections(); });
-  refreshSelections(); // fill deltas/cost/detail for freshly built cards
+  refreshSelections();
 }
 export function refreshSelections(): void {
   document.querySelectorAll<HTMLButtonElement>('.optBtn').forEach(b=>{
@@ -129,7 +128,7 @@ function selectPart(key: PartKey,id: string,def: AnyPartDef): void {
     if(save.scrap<def.cost){ toast(`Not enough scrap for ${def.label} (${def.cost}). Earn more in the ring.`); return; }
     save.scrap-=def.cost; save.owned[key+':'+id]=true; persist();
     toast(`${def.label} fitted. −${def.cost} scrap.`); playClick();
-    populateOptions(); // refresh cost badges
+    populateOptions();
   } else playClick();
   (S.cfg as Record<PartKey, PartId>)[key]=id as PartId; persist();
   refreshSelections(); refreshShowcase(); updateStatsPanel();
@@ -223,7 +222,7 @@ export function wireGarageUI(hooks: BuilderHooks = {}): void { builderHooks = ho
   addEventListener('keydown',e=>{
     if(e.code!=='KeyH'||e.repeat||S.mode!=='garage') return;
     const t=e.target as HTMLElement | null;
-    if(t&&/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName||'')) return; // don't steal typing
+    if(t&&/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName||'')) return;
     toggleUiHidden();
   });
   addEventListener('pointerdown',()=>ensureAudio(),{once:true});
@@ -237,7 +236,7 @@ export function bindBuilderTabs(): void {
       const on=b===btn;
       b.classList.toggle('sel',on);
       b.setAttribute('aria-selected',String(on));
-      b.tabIndex=on?0:-1; // roving tabindex for the tablist
+      b.tabIndex=on?0:-1;
     });
     const tab=btn.dataset.tab;
     document.querySelectorAll<HTMLElement>('#builderPanel .sect').forEach(s=>{ s.classList.toggle('hideSect', tab!=='all' && s.dataset.group!==tab); });
@@ -253,7 +252,6 @@ export function bindBuilderTabs(): void {
       activate(tabs[(i+dir+tabs.length)%tabs.length],{focus:true});
     });
   });
-  // Sync initial tab without sound/focus.
   activate(tabs.find(b=>b.classList.contains('sel'))||tabs[0],{clickSound:false});
 }
 export function bindRandomBuild(): void {

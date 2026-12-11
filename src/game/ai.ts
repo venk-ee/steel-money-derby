@@ -4,7 +4,6 @@ import { ARENA } from '../core/parts';
 import { S } from '../core/state';
 import { applyDrive, frontVector, resetCarUpright } from '../physics/vehicles';
 import type { Car } from '../core/types';
-// AI target selection and steering/throttle decisions.
 const _lv = new THREE.Vector3(), _fv = new THREE.Vector3(), _desired = new THREE.Vector3(),
   _toT = new THREE.Vector3(), _tf = new THREE.Vector3(), _tr = new THREE.Vector3(),
   _corner = new THREE.Vector3(), _centre = new THREE.Vector3(); // _centre stays (0,0,0)
@@ -16,7 +15,7 @@ const FRICTION_UTIL=.85; // share of μg budgeted to cornering/braking; margin f
 const STEER_REF=.55; // rad. Near the low-speed end of applyDrive's maxSteer lerp(.62,.17,|v|/26); desired wheel angle / STEER_REF is the normalised steer, re-tapered by speed in applyDrive (§1)
 const RACK_RATE=2.2; // rad/s road-wheel rack rate × skill; divided by STEER_REF for normalised-input units (§4)
 const RESPONSE_T=.35; // s. Baseline reaction-time budget; per-car tResp = RESPONSE_T/skill (§1,§3)
-const INTERCEPT_MAX_T=2.5; // s. Horizon clamp for intercept lead time (~50 m at 20 m/s in the 84×58 m arena) (§2)
+const INTERCEPT_MAX_T=2.5; // s. Horizon clamp for intercept lead time (~50 m at 20 m/s in the 100×70 m arena) (§2)
 const REV_WATCH_SPEED=-1.5; // m/s. Longitudinal speed below this counts as reversing for the watchdog accumulator
 const REV_WATCH_TIME=3.0; // s. Leaky-accumulator threshold: sustained reversing past this means escape/reverse is in a limit cycle
 const REV_WATCH_BURST_T=.8; // s. Forced forward burst length when the watchdog fires (counts once reverse speed is killed; capped below)
@@ -45,7 +44,6 @@ function pickAITarget(car: Car): Car | null {
   if(best&&second&&(car.personality==='aggressor'||car.personality==='survivor')){
     for(const o of S.cars) if(o!==car&&o.alive&&!o.isPlayer&&o.aiTarget===best) return second;
   }
-  // heavily damaged (non-survivor; survivors flee above): take the weakest of the nearest three, not just nearest
   if(car.damage>65&&car.personality!=='survivor'){
     let pick=best!;
     if(second&&second.damage>pick.damage) pick=second;
@@ -58,9 +56,8 @@ export function updateAI(car: Car,dt: number): void {
   if(S.mode!=='racing'){ applyDrive(car,0,0,true,false,false); return; }
   if(!car.alive){ applyDrive(car,0,0,true,false,false); return; }
   car.aiTimer-=dt;
-  if(car.aiTimer<=0||!car.aiTarget||!car.aiTarget.alive){ car.aiTarget=pickAITarget(car); car.aiTimer=car.personality==='aggressor'?rand(.35,.9):rand(.7,1.8); } // aggressors switch targets sooner
+  if(car.aiTimer<=0||!car.aiTarget||!car.aiTarget.alive){ car.aiTarget=pickAITarget(car); car.aiTimer=car.personality==='aggressor'?rand(.35,.9):rand(.7,1.8); }
   const t=car.aiTarget;
-  // auto-recover if flipped
   const up=_upVec(car);
   if(up.y<.25){ car.stuckT+=dt; if(car.stuckT>1.4){ resetCarUpright(car); } }
   else car.stuckT=0; // reset so each flip episode starts a fresh timer
@@ -105,7 +102,6 @@ export function updateAI(car: Car,dt: number): void {
     _desired.x+=leadTvx*leadT; _desired.z+=leadTvz*leadT;
     if(car.personality==='survivor'&&car.damage>55){
       _desired.lerp(_centre,.6);
-      // flee the nearest threat, up to ~6m harder the closer it is
       let threat: Car | null=null,td=Infinity;
       for(const c of S.cars){ if(c!==car&&c.alive){ const d=c.group.position.distanceToSquared(pos); if(d<td){ td=d; threat=c; } } }
       if(threat){
@@ -114,7 +110,6 @@ export function updateAI(car: Car,dt: number): void {
       }
     }
   }
-  // near a wall: head for centre, harder when velocity is carrying us into it
   if(Math.abs(pos.x)>ARENA.hw-9||Math.abs(pos.z)>ARENA.hd-9){
     let outward=0;
     if(pos.x>ARENA.hw-9) outward=Math.max(outward,car.body.velocity.x);
@@ -124,7 +119,6 @@ export function updateAI(car: Car,dt: number): void {
     _desired.lerp(_centre,.65+clamp(outward*.03,0,.3));
   }
   const speed=Math.hypot(car.body.velocity.x,car.body.velocity.z);
-  // lazy-init escape + skill fields (undefined on first frames)
   if(car.lowSpeedT==null) car.lowSpeedT=0;
   if(car.escapeT==null) car.escapeT=0;
   if(car.escapeCd==null) car.escapeCd=0;
@@ -191,8 +185,7 @@ export function updateAI(car: Car,dt: number): void {
       }
     }
   }
-  _desired.x+=sepX; _desired.z+=sepZ; // continuous separation bends the desired point away from traffic before steering
-  // low-speed shuffle apart: aim away from a close neighbour before steering is computed
+  _desired.x+=sepX; _desired.z+=sepZ;
   if(speed<2.5&&nbD2<16){
     const dl=Math.sqrt(nbD2);
     if(dl>.01){
@@ -200,12 +193,11 @@ export function updateAI(car: Car,dt: number): void {
       _desired.x-=nbDx/dl*push; _desired.z-=nbDz/dl*push;
     }
   }
-  // pass a non-target car dead ahead instead of rear-ending it: aim to freer side (wall gap, penalised 2m per nearby car that side)
   if(coneD2<=42.25){
     const dl=Math.sqrt(coneD2);
     if(dl>.01){
       const side=(_sideGap(pos,_lv.x,_lv.z)-2*leftCount>=_sideGap(pos,-_lv.x,-_lv.z)-2*rightCount)?1:-1;
-      const push=.8*carLen*clamp(1-dl/6.5,0,1); // 0.8·carLen (~4 m at len 5), scaled to hull length
+      const push=.8*carLen*clamp(1-dl/6.5,0,1);
       _desired.x+=_lv.x*side*push; _desired.z+=_lv.z*side*push;
     }
   }
@@ -219,7 +211,7 @@ export function updateAI(car: Car,dt: number): void {
   let steer=clamp(Math.atan(kappa*wheelbase)/STEER_REF,-1,1);
   if(Math.abs(signed)>2.6) steer=Math.sign(signed); // α≈π branch cut: sin(α)→0 would collapse δ even though the target is behind; saturate toward it
   let throttle=1, boosting=false;
-  const ramp=clamp((60-S.raceTimer)/60,0,1); // final-minute pressure: 0 until 60s left, 1 at 0s
+  const ramp=clamp((60-S.raceTimer)/60,0,1);
   // escape state: expiry first, then stuck timer (paused in cooldown so it cannot re-arm), then trigger
   if(car.escapeCd>0) car.escapeCd-=dt;
   let escaping=false;
@@ -232,14 +224,14 @@ export function updateAI(car: Car,dt: number): void {
   } // burst decision below still applies this frame
   else if(car.escapeT>0){
     car.escapeT-=dt;
-    if(car.escapeT<=0||speed>4){ car.escapeT=0; car.escapeCd=1.2; car.lowSpeedT=0; car.aiTimer=0; } // cooled down, force retarget
+    if(car.escapeT<=0||speed>4){ car.escapeT=0; car.escapeCd=1.2; car.lowSpeedT=0; car.aiTimer=0; }
     else escaping=true;
   }
   if(!fwdBurst&&!escaping){
     if(speed<1.4){ if(car.escapeCd<=0) car.lowSpeedT+=dt; }
     else if(speed>2.5){
       car.lowSpeedT=0;
-      if(car.escapeCd<=0&&speed>3) car.escapeLevel=0; // broke free under normal drive; clear escalation
+      if(car.escapeCd<=0&&speed>3) car.escapeLevel=0;
     }
     if(car.escapeCd<=0&&car.lowSpeedT>1.1){
       const jitter=((car.id*37)%10)/10; // deterministic per-car spread avoids synced reversing in a pile-up
@@ -277,10 +269,9 @@ export function updateAI(car: Car,dt: number): void {
     }
     if(dist>7&&dist<20&&Math.abs(signed)<.35+.15*ramp&&speed<=vAllow&&car.boost>27-16*ramp&&car.personality!=='survivor'){ boosting=true; car.boost=clamp(car.boost-dt*26,0,100); } // no boost past the cornering limit; threshold lowered from 35-20*ramp after a 45 sim-s pace baseline (0 KOs, 223 damage)
   }
-  // Damaged survivors hang back (cf. target/centre logic above); reverse escape stays full.
   if(!fwdBurst&&car.personality==='survivor'&&car.damage>55&&throttle>0) throttle*=.8;
-  if(!fwdBurst&&throttle>0) throttle=clamp(throttle*(1+.15*ramp)*car.skill,0,1); // skill caps max pace; late push, capped at full throttle (burst stays at +1)
-  if(!escaping) steer=clamp(steer*(0.75+0.3*car.skill),-1,1); // worse drivers understeer; escape steering untouched
+  if(!fwdBurst&&throttle>0) throttle=clamp(throttle*(1+.15*ramp)*car.skill,0,1);
+  if(!escaping) steer=clamp(steer*(0.75+0.3*car.skill),-1,1);
   // rack rate limit (§4): Δsteer ≤ RACK_RATE·skill·dt/STEER_REF input-units/frame (dt is sim-time, clamped in main.ts); escape bypasses and reseeds tracker
   if(escaping){ car._steerSm=steer; }
   else{
@@ -292,7 +283,7 @@ export function updateAI(car: Car,dt: number): void {
 }
 const _tmpUp=new THREE.Vector3();
 function _upVec(car: Car): THREE.Vector3 { _tmpUp.set(0,1,0).applyQuaternion(car.group.quaternion); return _tmpUp; }
-function _sideGap(pos: THREE.Vector3,dx: number,dz: number): number { // metres to arena wall along unit (dx,dz); Infinity if axis degenerate
+function _sideGap(pos: THREE.Vector3,dx: number,dz: number): number {
   let t=Infinity;
   if(dx>.0001) t=Math.min(t,(ARENA.hw-pos.x)/dx);
   else if(dx<-.0001) t=Math.min(t,(-ARENA.hw-pos.x)/dx);
