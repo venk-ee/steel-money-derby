@@ -30,6 +30,7 @@ const GLASS_WHITEN=0.65; // colour lerp fraction toward pale at stress=1
 const AXLE_TUBE_FRACTION=0.12, DIFF_RADIUS_FRACTION=0.32, SHAFT_RADIUS_FRACTION=0.08; // * wheel radius [m] -> tube / diff / shaft radii
 const FWD_DIFF_BOOST=1.35; // dimensionless radius multiplier for a FWD transaxle diff
 const GLASS_BASE_COLOR=new THREE.Color(0x0d1a26), GLASS_PALE_COLOR=new THREE.Color(0xaebfc4);
+const TIRE_VISUAL_WIDTH_SCALE=.85; // visual-only lathe width factor (radius stays physics): lets a realistic track tuck the tire outer face flush with the body side (see track in buildCarMesh)
 const tireMat=std(0x0a0a0c,.92,.02), lugMat=std(0x17181b,.92,.02);
 const grooveMat=std(0x050506,.95,.02), sidewallMat=std(0x232528,.88,.02);
 [tireMat,lugMat,grooveMat,sidewallMat].forEach(m=>m.userData.shared=true);
@@ -46,7 +47,7 @@ export interface WheelGeometries {
 export interface WheelCache { key: string | null; geo: WheelGeometries | null; }
 export function makeWheelMesh(cfg: CarConfig, cache: WheelCache | null = null){
   const t=TIRES[cfg.tires]||TIRES.slick;
-  const R=t.radius, W=t.width, beadR=R*.57;
+  const R=t.radius, W=t.width*TIRE_VISUAL_WIDTH_SCALE, beadR=R*.57;
   let G=cache?.geo&&cache.key===cfg.tires?cache.geo:null;
   if(!G){
     const prof=[[.57,-.46],[.66,-.50],[.76,-.49],[.86,-.44],[.94,-.36],[.985,-.30],[1,-.22],[1,0],[1,.22],[.985,.30],[.94,.36],[.86,.44],[.76,.49],[.66,.50],[.57,.46]]
@@ -139,7 +140,11 @@ function extrudeProfile(shape: THREE.Shape,totalWidth: number,mat: THREE.Materia
 export function buildCarMesh(c: CarConfig, _opts={}): BuiltCar{
   const b=BODIES[c.body], P=PROFILES[c.body]||PROFILES.muscle;
   const len=b.len, wid=b.width, cabH=b.cabH;
-  const wheelbase=len*.62, track=wid-.12, wr=TIRES[c.tires].radius;
+  const wheelbase=len*.62, wr=TIRES[c.tires].radius;
+  // Track (wheel centreline): sized so the knobby outer face (track/2 + .34*.85/2) lands flush
+  // with the lower-body side (wid*.92/2 = sideX below): muscle 1.505 m, 2.0 m bodies 1.551 m, compact 1.349 m.
+  // Slicks then tuck .017 m, wide tires sit .043 m proud. Feeds vehicles.ts connection points + visuals.
+  const track=wid*.92-TIRES.knobby.width*TIRE_VISUAL_WIDTH_SCALE;
   const wheelY=-.36+wr*.4, bottomY=-.30;
   const archR=wr+.13, archTopY=wheelY+archR; // bevel shrinks the cut by ~bevS (.03 on lower body), leaving ~wr+.10 clearance (keep >= ~wr+.07)
   const frontPeakY=Math.max(P.cowlY-.02,archTopY+.045), rearDeckY=Math.max(P.deckY+.01,archTopY+.02);
@@ -242,9 +247,43 @@ export function buildCarMesh(c: CarConfig, _opts={}): BuiltCar{
   gl.quadraticCurveTo(wsBot[0],wsBot[1],...wsIn);
   extrudeProfile(gl,wid*.78,glassMat,.042,.0225,bodyG);
 
+  // Glasshouse structure on the slab sides: A/C pillars follow the windshield/rear-glass
+  // edges (ws/rs profile points above), a B-pillar splits the side glass at the door rear
+  // edge, and a chrome beltline strip caps the glass base seam. Pillars are centred on the
+  // slab side face (x=±wid*.39, half the wid*.78 extrusion) so they sit proud of the surface.
+  {
+    const pillarX=wid*.39+.002;
+    const slopedPillar=(p1:[number,number],p2:[number,number],width:number,mat:THREE.Material)=>{
+      const z1=-p1[0], y1=p1[1], z2=-p2[0], y2=p2[1];
+      const segLen=Math.hypot(z2-z1,y2-y1)+.12; // overshoot both ends into the painted band / under the roof slab
+      [-1,1].forEach(s=>{
+        const p=box(.042,segLen,width,mat,s*pillarX,(y1+y2)/2,(z1+z2)/2,bodyG);
+        p.rotation.x=Math.atan2(z2-z1,y2-y1);
+      });
+    };
+    const pillarAt=(z:number,width=.075)=>{
+      const t=clamp((z-P.bf)/Math.max(.01,P.br-P.bf),0,1);
+      const yBot=(P.beltY-.015)+(rearGlassY-(P.beltY-.015))*t-.02, yTop=glassTopY-.015;
+      [-1,1].forEach(s=>box(.042,yTop-yBot,width,paint,s*pillarX,(yBot+yTop)/2,z,bodyG)); // paint, not dark trim: a black B-pillar is invisible on the black glass slab
+    };
+    slopedPillar(wsBot,wsTop,.085,paint); // A-pillars
+    slopedPillar(rsBot,rsTop,(c.body==='muscle'||c.body==='compact')?.13:.09,paint); // C/D-pillars (wider sail on fastbacks)
+    const doorLenEst=Math.min(1.12,Math.max(.78,(P.br-P.bf)*.5)); // mirrors doorLen below
+    const bPillarZ=clamp(P.bf+.10+doorLenEst,P.roofF+.35,Math.max(P.roofF+.36,P.roofR-.25));
+    pillarAt(bPillarZ);
+    if(P.roofR-P.roofF>1.6) pillarAt((bPillarZ+P.roofR)/2); // wagon: split the long rear side glass
+    { // beltline chrome strip along the glass base line wsBot->rsBot (converted to world Z/Y)
+      const z1=-wsBot[0]+.03, y1=wsBot[1], z2=-rsBot[0]-.03, y2=rsBot[1];
+      [-1,1].forEach(s=>{
+        const strip=box(.04,.032,Math.hypot(z2-z1,y2-y1),chromeMat,s*pillarX,(y1+y2)/2,(z1+z2)/2,bodyG);
+        strip.rotation.x=Math.atan2(-(y2-y1),z2-z1);
+      });
+    }
+  }
+
   const roofLenZ=P.roofR-P.roofF;
   const roofSlab=roundedBox(wid*.83,.07,roofLenZ+.14,.03,paint,0,roofSlabY,(P.roofF+P.roofR)/2,bodyG);
-  [-.17,.17].forEach(x=>box(.13,.015,roofLenZ*.92,accentMat,x,.043,0,roofSlab));
+  [-.17,.17].forEach(x=>box(.13,.006,roofLenZ*.92,accentMat,x,.037,0,roofSlab)); // painted stripes: 6 mm thick, seated on slab top (slab half-height .035)
 
   // Hood: thin shaped panel on its rear pivot, sitting ~.02 proud of the body top line.
   const hoodPivot=new THREE.Group(); hoodPivot.position.set(0,P.cowlY,P.bf); bodyG.add(hoodPivot);
@@ -312,7 +351,11 @@ export function buildCarMesh(c: CarConfig, _opts={}): BuiltCar{
   // Pickup bed: floor panel sunk between raised rails behind the cab.
   if(c.body==='pickup'){
     const bedF=P.br+.10, bedR=len/2-.40, bedL=bedR-bedF, bedC=(bedF+bedR)/2;
-    roundedBox(wid*.76,.03,bedL,.012,std(0x1c1f24,.85,.25),0,P.deckY+.030,bedC,bodyG);
+    const bedFloorMat=std(0x1c1f24,.85,.25);
+    const floorTopY=P.deckY+.045; // floor centre P.deckY+.030 + half its .03 thickness
+    roundedBox(wid*.76,.03,bedL,.012,bedFloorMat,0,P.deckY+.030,bedC,bodyG);
+    [-1,0,1].forEach(s=>roundedBox(.07,.012,bedL-.16,.005,darkSteelMat,s*wid*.22,floorTopY+.004,bedC,bodyG)); // longitudinal floor ribs, ~10 mm proud of the floor
+    [-1,1].forEach(s=>roundedBox(.22,.07,.85,.03,paintDark,s*(wid*.40-.14),floorTopY+.02,wheelbase/2,bodyG)); // inner wheel tubs over the rear arches; outer edge tucks under the rail inner face (wid*.40-.065)
     [-1,1].forEach(s=>roundedBox(.13,.09,bedL,.035,paint,s*wid*.40,P.deckY+.045,bedC,bodyG));
     roundedBox(wid*.82,.09,.08,.035,paint,0,P.deckY+.045,bedF,bodyG);
     roundedBox(wid*.82,.09,.08,.035,paintDark,0,P.deckY+.045,bedR,bodyG);
@@ -321,6 +364,7 @@ export function buildCarMesh(c: CarConfig, _opts={}): BuiltCar{
   // Doors: thin profile panels. Group origin is the door centre; applyDamageVisual tilts/offsets from there.
   const plateTex=numberTex(c.number,'#f8fafc','#111827');
   const plateMat=new THREE.MeshBasicMaterial({map:plateTex,transparent:true});
+  const plateBackMat=std(0xf8fafc,.5,.05);
   const doorLen=Math.min(1.12,Math.max(.78,(P.br-P.bf)*.5));
   const doorZ=P.bf+.10+doorLen/2, doorTopY=P.beltY-.015, doorBotY=-.24;
   const doorCY=(doorTopY+doorBotY)/2, doorHH=(doorTopY-doorBotY)/2;
@@ -338,15 +382,36 @@ export function buildCarMesh(c: CarConfig, _opts={}): BuiltCar{
     ds.quadraticCurveTo(-hl,-hh,-hl+r,-hh);
     const panel=registerDeformable(extrudeProfile(ds,.045,paint,.01,.01,g));
     panel.position.x=-s*.062;
-    const pl=new THREE.Mesh(new THREE.PlaneGeometry(doorLen*.9,doorLen*.9),plateMat);
-    pl.position.set(-s*.03,-.07,0); pl.rotation.y=s*Math.PI/2; g.add(pl);
+    // Number plate: thin rounded backing seated on the door skin's outer face (door-local
+    // x=-s*.0395: panel centre -s*.062 plus half its .045 extrusion; panel is a deformable,
+    // the plate is not). The art plane sits 1 mm proud of the backing face, no floating gap.
+    // Texture art occupies the central 236x150 px of the 256 canvas, so the plane is scaled
+    // up and the backing drawn at the visible art size (doorLen*.80 x doorLen*.47).
+    {
+      const plateW=doorLen*.80, plateH=doorLen*.47, r=.02, hw=plateW/2, phh=plateH/2;
+      const ps=new THREE.Shape();
+      ps.moveTo(-hw+r,-phh); ps.lineTo(hw-r,-phh); ps.quadraticCurveTo(hw,-phh,hw,-phh+r);
+      ps.lineTo(hw,phh-r); ps.quadraticCurveTo(hw,phh,hw-r,phh);
+      ps.lineTo(-hw+r,phh); ps.quadraticCurveTo(-hw,phh,-hw,phh-r);
+      ps.lineTo(-hw,-phh+r); ps.quadraticCurveTo(-hw,-phh,-hw+r,-phh);
+      const pg=new THREE.ExtrudeGeometry(ps,{depth:.008,bevelEnabled:true,bevelThickness:.002,bevelSize:.002,bevelSegments:2,curveSegments:10});
+      pg.computeBoundingBox();
+      const pbb=pg.boundingBox!, plateThick=pbb.max.z-pbb.min.z; // ~.012 m
+      pg.translate(0,0,-(pbb.min.z+pbb.max.z)/2); pg.rotateY(Math.PI/2);
+      const backing=new THREE.Mesh(pg,plateBackMat);
+      backing.castShadow=true; backing.receiveShadow=true;
+      backing.position.set(-s*.0395+s*(plateThick/2-.0015),-.09,0); // inner face embedded 1.5 mm in the door skin
+      g.add(backing);
+      const pl=new THREE.Mesh(new THREE.PlaneGeometry(plateW*(256/236),plateH*(256/150)),plateMat);
+      pl.position.set(-s*.0395+s*(plateThick-.0015+.0012),-.09,0); pl.rotation.y=s*Math.PI/2; g.add(pl);
+    }
     box(.018,.045,doorLen*.82,chromeMat,-s*.034,hh-.11,0,g);       // side spear
     box(.02,.04,.2,chromeMat,-s*.034,hh-.19,hl-.15,g);            // handle
     return g;
   }
   const doorL=makeDoor(-1), doorR=makeDoor(1);
   const roofPl=new THREE.Mesh(new THREE.PlaneGeometry(1.05,1.05),plateMat);
-  roofPl.rotation.x=-Math.PI/2; roofPl.rotation.z=Math.PI; roofPl.position.set(0,.05,0);
+  roofPl.rotation.x=-Math.PI/2; roofPl.rotation.z=Math.PI; roofPl.position.set(0,.042,0); // just above the .006 roof stripes (top y=.040), reads as a painted decal
   roofSlab.add(roofPl);
 
   // Side accent stripe only between the arches, where the body side is solid.
@@ -377,13 +442,14 @@ export function buildCarMesh(c: CarConfig, _opts={}): BuiltCar{
   });
   roundedBox(wid*.80,.10,.06,.025,tlMat,0,P.tailY-.02,len/2+.025,bodyG);
 
-  // Fender flares over each arch lip.
+  // Fender flares over each arch lip: tube outer face at sideX+.015 (centre sideX-.025 +
+  // tube .04), just proud of the flush knobby/slick outer face, sunk into the body side.
   const flareGeo=new THREE.TorusGeometry(wr+.085,.04,10,24,Math.PI); flareGeo.rotateY(Math.PI/2);
   const fenders: Record<string, THREE.Object3D>={};
   ([[-1,-1,'FL'],[1,-1,'FR'],[-1,1,'RL'],[1,1,'RR']] as [number, number, string][]).forEach(([sx,sz,k])=>{
     const f=new THREE.Mesh(flareGeo,paintDark);
     f.castShadow=true;
-    f.position.set(sx*(sideX-.01),wheelY,sz*wheelbase/2);
+    f.position.set(sx*(sideX-.025),wheelY,sz*wheelbase/2);
     bodyG.add(f); fenders[k]=f;
   });
 
@@ -479,7 +545,7 @@ export function buildCarMesh(c: CarConfig, _opts={}): BuiltCar{
       const hh2=pr*sy, yLo=bottomY+.02+hh2, yHi=deckTopAt(z)-.04-hh2;
       y=yHi>yLo?Math.min(yHi,Math.max(yLo,y)):(yLo+yHi)/2;
       // Keep patches off the number plate: relocate to the front fender zone.
-      const plateCY=doorCY-.07, plateHH=doorLen*.27+.05;
+      const plateCY=doorCY-.09, plateHH=doorLen*.235+.04; // matches the door plate below (centre -.09, half-height .47*doorLen/2)
       if(Math.abs(z-doorZ)<doorLen*.44&&Math.abs(y-plateCY)<plateHH){
         const zlo=-wheelbase/2+archR+.24, zhi=doorZ-doorLen/2-.18;
         z=zhi>zlo?zlo+rr()*(zhi-zlo):zhi;
@@ -558,7 +624,7 @@ export function applyDamageVisual(car: Car){
   if(p.bumperF) p.bumperF.position.z=-(b.dims.len/2+.1)+nose/100*BUMPER_SLIDE_M;
   if(p.bumperR) p.bumperR.position.z=(b.dims.len/2+.1)-rear/100*BUMPER_SLIDE_M;
   if(p.fenders){
-    const fx=b.dims.wid*.46-.01;
+    const fx=b.dims.wid*.46-.025; // matches flare build x (sideX-.025)
     // Rear fenders have no dedicated panel keys in damage.ts; they ride the rear panel.
     const fdefs: [string, keyof PanelDamage, number][]=[['FL','fenderFL',-1],['FR','fenderFR',1],['RL','rear',-1],['RR','rear',1]];
     for(const [key,panel,sx] of fdefs){ const f=p.fenders[key]; if(f) f.position.x=sx*fx-sx*pv(panel)/100*FENDER_SLIDE_M; }
