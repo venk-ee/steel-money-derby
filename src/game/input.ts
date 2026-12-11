@@ -45,6 +45,7 @@ export interface SteelMoneySnapshotPlayer {
   vel: [number, number, number];
   fwdSpeed: number;
   speedMph: number;
+  gear: string;
   heading: number;
   damage: number;
   engineCond: number;

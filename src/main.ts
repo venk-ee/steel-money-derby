@@ -93,6 +93,7 @@ function snapshot(): SteelMoneySnapshot {
       vel: [r3(p.body.velocity.x), r3(p.body.velocity.y), r3(p.body.velocity.z)],
       fwdSpeed: r3(p.fwdSpeed),
       speedMph: r3(p.speedMph),
+      gear: S.lastGear,
       heading: r3(yawForDir(fwd.x, fwd.z)),
       damage: r3(p.damage),
       engineCond: r3(p.engineCond),
