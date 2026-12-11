@@ -17,8 +17,10 @@ export function createWorld(): void{
   const wallMaterial=new CANNON.Material('wall'); S.phys.wall=wallMaterial;
   // Mud grips and absorbs: high friction, almost no bounce.
   world.addContactMaterial(new CANNON.ContactMaterial(groundMaterial,chassisMaterial,{friction:.9,restitution:.03,contactEquationStiffness:1e6}));
-  world.addContactMaterial(new CANNON.ContactMaterial(chassisMaterial,chassisMaterial,{friction:.08,restitution:.3,contactEquationStiffness:1e6}));
-  world.addContactMaterial(new CANNON.ContactMaterial(wallMaterial,chassisMaterial,{friction:.15,restitution:.4,contactEquationStiffness:1e6}));
+  // Low restitution: metal crumples, it does not ping-pong. Measured effective at .3/.4 settings was ~.35 car-car / ~.40 wall.
+  // Wall set value needs headroom: at 11.9 m/s approach, set .18 rebound ~0, .30 -> e~.10, .40 -> e~.19 (solver dead-zone below ~.2).
+  world.addContactMaterial(new CANNON.ContactMaterial(chassisMaterial,chassisMaterial,{friction:.08,restitution:.12,contactEquationStiffness:1e6}));
+  world.addContactMaterial(new CANNON.ContactMaterial(wallMaterial,chassisMaterial,{friction:.15,restitution:.32,contactEquationStiffness:1e6}));
   world.defaultContactMaterial.contactEquationStiffness=1e6;
 
   const ground=new CANNON.Body({mass:0,material:groundMaterial});

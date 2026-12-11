@@ -20,7 +20,7 @@ export function computeStats(c: CarConfig): CarStats {
     accel:Math.round(accel), speed:Math.round(speed), durability:Math.round(durability),
     driven:d.driven, friction:(t.friction * d.grip * (0.7+b.handling*0.4)),
     nose:b.nose, prot:cg.prot, frontDmg:bf.dmg, rearDmg:br.dmg,
-    engineForce:(c.drive==='awd'?560:980) * e.force, driveLabel:d.label.split(' ')[0],
+    engineForce:(c.drive==='awd'?195:340) * e.force, driveLabel:d.label.split(' ')[0], // measured 0-10 m/s was 0.94s at 980 (target ~2.5-4.5s on mud); scaled down, AWD/RWD ratio kept
     radius:t.radius, tireDur:t.dur,
   };
 }
