@@ -35,10 +35,45 @@ export function buildArena(){
     }
   });
 
+  // Gradient sky dome: fog colour at the horizon (so fogged ground melts into it) deepening to
+  // near-black-blue at the zenith, with a faint warm band hugging the horizon (yard light haze).
+  // Drawn first with no depth write; stars (r280) and moon sit inside it (r380 < far 600).
+  // scene.background stays as the fallback colour behind/around the dome.
+  const skyDome=new THREE.Mesh(new THREE.SphereGeometry(380,24,16),new THREE.ShaderMaterial({
+    uniforms:{ uHorizon:{value:new THREE.Color(0x16233c)}, uZenith:{value:new THREE.Color(0x060b1a)}, uGlow:{value:new THREE.Color(0x4a3f38)} },
+    vertexShader:`varying vec3 vDir; void main(){ vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader:`
+      uniform vec3 uHorizon; uniform vec3 uZenith; uniform vec3 uGlow; varying vec3 vDir;
+      void main(){
+        float h=normalize(vDir).y;
+        vec3 c=mix(uHorizon,uZenith,pow(smoothstep(0.0,0.55,h),0.85));
+        c+=uGlow*exp(-abs(h-0.015)*16.0)*0.14; // faint warm haze band just above the horizon line
+        gl_FragColor=vec4(c,1.0);
+      }`,
+    side:THREE.BackSide, depthWrite:false, fog:false,
+  }));
+  skyDome.frustumCulled=false; skyDome.renderOrder=-10; s.add(skyDome);
+
   const outer=new THREE.Mesh(new THREE.PlaneGeometry(340,340),std(0x18211a,1,.02));
   outer.rotation.x=-Math.PI/2; outer.position.y=-.05; outer.receiveShadow=true; s.add(outer);
-  const mud=new THREE.Mesh(new THREE.PlaneGeometry(ARENA.hw*2+18,ARENA.hd*2+18),
-    new THREE.MeshStandardMaterial({map:mudTex,roughness:.87,metalness:.05,color:0xc9b295}));
+  // Mud tiling break-up: the 512² mud tile repeats ~10×7 and its arc strokes read as a grid from
+  // chase/arena cams. Per-vertex low-frequency tint patches (same mesh — no z-fighting risk) shift
+  // brightness/temperature in ~25-40m blobs unrelated to the tile period, masking the repetition.
+  const mudGeo=new THREE.PlaneGeometry(ARENA.hw*2+18,ARENA.hd*2+18,56,42);
+  {
+    const pos=mudGeo.attributes.position, cols=new Float32Array(pos.count*3);
+    for(let i=0;i<pos.count;i++){
+      const x=pos.getX(i), y=pos.getY(i);
+      const a=.5+.5*Math.sin(x*.17+Math.sin(y*.13)*1.8+Math.sin((x+y)*.07)*1.2);
+      const b=.5+.5*Math.sin(y*.23+Math.sin(x*.15)*1.6);
+      const warm=.5+.5*Math.sin((x-y)*.09+2.1);
+      const tone=.74+.30*a+.12*b; // ~0.74..1.16 multiplier
+      cols[i*3]=tone*(.96+.07*warm); cols[i*3+1]=tone*(.94+.04*warm); cols[i*3+2]=tone*(.95-.03*warm);
+    }
+    mudGeo.setAttribute('color',new THREE.BufferAttribute(cols,3));
+  }
+  const mud=new THREE.Mesh(mudGeo,
+    new THREE.MeshStandardMaterial({map:mudTex,roughness:.87,metalness:.05,color:0xc9b295,vertexColors:true}));
   mud.rotation.x=-Math.PI/2; mud.position.y=0; mud.receiveShadow=true; s.add(mud);
 
   const lineMat=std(0xe8e2d2,.8,.02);
@@ -257,14 +292,27 @@ export function buildArena(){
     sports.position.set(ARENA.hw+14,.01,16); sports.rotation.y=-2.3; // wheels sit 1cm under in the file: lift .01; front +Z, nose angled at the ring
     s.add(sports);
   }, undefined, ()=>{});
-  const treeMat=std(0x14261a,1,.02), trunkMat=std(0x3a2a18,.95,.02);
+  // Two-tone pines: a darker wide lower cone + a lighter, greener upper cone so the silhouette
+  // separates from the dark outer ground at distance (single near-black cones read as floating
+  // triangles in arena view). Seeded per-tree scale/yaw/hue pair keeps the ring from looking stamped.
+  const treePairs: [THREE.Material, THREE.Material][]=[
+    [std(0x14261a,1,.02),std(0x22402a,1,.02)],
+    [std(0x18291e,1,.02),std(0x27502e,1,.02)],
+    [std(0x111f26,1,.02),std(0x1d3440,1,.02)],
+  ];
+  const trunkMat=std(0x3a2a18,.95,.02);
   const tr=seededRand(4);
   for(let i=0;i<26;i++){
-    const a=tr()*Math.PI*2, rad=rand(78,125), x=Math.cos(a)*rad, z=Math.sin(a)*rad;
+    const a=tr()*Math.PI*2, rad=78+tr()*47, x=Math.cos(a)*rad, z=Math.sin(a)*rad;
     if(z<-40 && Math.abs(x)<55) continue;
-    const tg=new THREE.Group(); tg.position.set(x,0,z); s.add(tg);
-    const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.22,.34,3,7),trunkMat); trunk.position.y=1.5; tg.add(trunk);
-    const cone=new THREE.Mesh(new THREE.ConeGeometry(rand(1.8,2.8),rand(5,8),8),treeMat); cone.position.y=5.4; cone.castShadow=true; tg.add(cone);
+    const tg=new THREE.Group(); tg.position.set(x,0,z); tg.rotation.y=tr()*Math.PI*2;
+    tg.scale.setScalar(.85+tr()*.5); s.add(tg);
+    const [lowerMat,upperMat]=treePairs[Math.floor(tr()*3)];
+    const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.22,.34,3.4,7),trunkMat); trunk.position.y=1.7; tg.add(trunk);
+    const coneR=1.9+tr()*1.0, coneH=4.6+tr()*2.2;
+    const cone=new THREE.Mesh(new THREE.ConeGeometry(coneR,coneH,8),lowerMat); cone.position.y=3.2+coneH/2; cone.castShadow=true; tg.add(cone);
+    const top=new THREE.Mesh(new THREE.ConeGeometry(coneR*.58,coneH*.62,8),upperMat);
+    top.position.y=3.2+coneH*.78; tg.add(top); // overlaps the lower cone's upper third: stepped two-tone read
   }
   const n=700, sp=new Float32Array(n*3);
   for(let i=0;i<n;i++){

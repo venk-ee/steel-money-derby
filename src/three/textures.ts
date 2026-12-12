@@ -20,8 +20,8 @@ export const mudTex = canvasTex(512,512,(g,w,h)=>{
   g.fillStyle='#4a3520'; g.fillRect(0,0,w,h);
   const r=seededRand(31);
   for(let i=0;i<3400;i++){ const s=r(); g.fillStyle=`rgba(${58+s*70},${40+s*46},${22+s*26},${.3+r()*.5})`; g.beginPath(); g.ellipse(r()*w,r()*h,3+r()*16,2+r()*9,r()*3,0,7); g.fill(); }
-  g.strokeStyle='rgba(30,20,10,.5)'; g.lineWidth=9;
-  for(let i=0;i<9;i++){ g.beginPath(); g.arc(r()*w,r()*h,40+r()*150,r()*3,r()*3+1.6); g.stroke(); }
+  g.strokeStyle='rgba(30,20,10,.26)'; g.lineWidth=9; // softened + fewer: big coherent arcs were the strongest tiling tell from chase cam
+  for(let i=0;i<6;i++){ g.beginPath(); g.arc(r()*w,r()*h,40+r()*150,r()*3,r()*3+1.6); g.stroke(); }
 },10,7);
 mudTex.anisotropy=16; // far mud at grazing angles shimmers without it at speed (three clamps to device max)
 export const corrugatedTex = canvasTex(256,256,(g,w,h)=>{
