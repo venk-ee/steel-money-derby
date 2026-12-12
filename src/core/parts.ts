@@ -1,4 +1,5 @@
 import type { BodyId, BodyPart, BumperPart, CageId, CagePart, DriveId, DrivePart, EngineId, EnginePart, FrontBumperId, Personality, RearBumperId, TireId, TirePart } from './types';
+import { seededRand } from './utils';
 export const BODIES: Record<BodyId, BodyPart> = {
   muscle:{label:'Muscle Coupe',desc:'Short nose, big attitude. Hardnose hitter.',len:4.7,width:1.95,mass:1420,nose:9,handling:.82,cost:0,cabPos:.32,cabLen:.34,cabH:.50},
   sedan: {label:'70s Sedan',desc:'Land yacht. Heavy and stubborn.',len:5.05,width:2.0,mass:1750,nose:7,handling:.6,cost:0,cabPos:.1,cabLen:.4,cabH:.56},
@@ -46,3 +47,23 @@ export const AI_PERSONALITIES: Personality[] = ['aggressor','hunter','bully','su
 export const ARENA: { hw: number; hd: number } = { hw:50, hd:35 };
 // Flush west (low) edge: posY = sin(angle)*half[0] = sin(.26)*3.6 ≈ 0.93, so the low edge sits at y≈0 instead of buried; high (east) edge ≈ 0.93+0.93 ≈ 1.85.
 export const RAMP: { pos: number[]; angle: number; half: number[] } = { pos:[39,0.93,0], angle:.26, half:[3.6,.12,2.7] };
+
+// Deterministic arena-prop placements shared by the visuals (arenaScene) and the
+// physics colliders (world.ts) so the two can't drift apart. Piles use one seeded
+// stream (radius/scaleY/position per pile, same ranges as the old Math.random
+// placement); tire spots are the fixed corner/north-centre list.
+export const PILE_SPOTS: { x: number; z: number; r: number; scaleY: number }[] = (()=>{
+  const rng=seededRand(31337);
+  return Array.from({length:7},()=>{
+    const r=1+rng()*1.2, scaleY=.45+rng()*.15;
+    const x=-ARENA.hw+5+rng()*(ARENA.hw*2-10), z=-ARENA.hd+4+rng()*(ARENA.hd*2-8);
+    return {x,z,r,scaleY};
+  });
+})();
+export const TIRE_SPOTS: { x: number; z: number }[] = [
+  {x:-ARENA.hw+2.5,z:-ARENA.hd+2.5},
+  {x:ARENA.hw-2.5,z:-ARENA.hd+2.5},
+  {x:-ARENA.hw+2.5,z:ARENA.hd-2.5},
+  {x:ARENA.hw-2.5,z:ARENA.hd-2.5},
+  {x:0,z:-ARENA.hd+2.5},
+];

@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CarConfig } from '../core/types';
 import { rand, seededRand } from '../core/utils';
-import { ARENA, RAMP } from '../core/parts';
+import { ARENA, RAMP, PILE_SPOTS, TIRE_SPOTS } from '../core/parts';
 import { std, darkSteelMat, steelMat, box } from './meshKit';
 import { mudTex, chainlinkTex, crowdTex, bannerTex, canvasTex } from './textures';
 import { buildCarMesh } from './carMesh';
@@ -35,10 +35,45 @@ export function buildArena(){
     }
   });
 
+  // Gradient sky dome: fog colour at the horizon (so fogged ground melts into it) deepening to
+  // near-black-blue at the zenith, with a faint warm band hugging the horizon (yard light haze).
+  // Drawn first with no depth write; stars (r280) and moon sit inside it (r380 < far 600).
+  // scene.background stays as the fallback colour behind/around the dome.
+  const skyDome=new THREE.Mesh(new THREE.SphereGeometry(380,24,16),new THREE.ShaderMaterial({
+    uniforms:{ uHorizon:{value:new THREE.Color(0x16233c)}, uZenith:{value:new THREE.Color(0x060b1a)}, uGlow:{value:new THREE.Color(0x4a3f38)} },
+    vertexShader:`varying vec3 vDir; void main(){ vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader:`
+      uniform vec3 uHorizon; uniform vec3 uZenith; uniform vec3 uGlow; varying vec3 vDir;
+      void main(){
+        float h=normalize(vDir).y;
+        vec3 c=mix(uHorizon,uZenith,pow(smoothstep(0.0,0.55,h),0.85));
+        c+=uGlow*exp(-abs(h-0.015)*16.0)*0.14; // faint warm haze band just above the horizon line
+        gl_FragColor=vec4(c,1.0);
+      }`,
+    side:THREE.BackSide, depthWrite:false, fog:false,
+  }));
+  skyDome.frustumCulled=false; skyDome.renderOrder=-10; s.add(skyDome);
+
   const outer=new THREE.Mesh(new THREE.PlaneGeometry(340,340),std(0x18211a,1,.02));
   outer.rotation.x=-Math.PI/2; outer.position.y=-.05; outer.receiveShadow=true; s.add(outer);
-  const mud=new THREE.Mesh(new THREE.PlaneGeometry(ARENA.hw*2+18,ARENA.hd*2+18),
-    new THREE.MeshStandardMaterial({map:mudTex,roughness:.87,metalness:.05,color:0xc9b295}));
+  // Mud tiling break-up: the 512² mud tile repeats ~10×7 and its arc strokes read as a grid from
+  // chase/arena cams. Per-vertex low-frequency tint patches (same mesh — no z-fighting risk) shift
+  // brightness/temperature in ~25-40m blobs unrelated to the tile period, masking the repetition.
+  const mudGeo=new THREE.PlaneGeometry(ARENA.hw*2+18,ARENA.hd*2+18,56,42);
+  {
+    const pos=mudGeo.attributes.position, cols=new Float32Array(pos.count*3);
+    for(let i=0;i<pos.count;i++){
+      const x=pos.getX(i), y=pos.getY(i);
+      const a=.5+.5*Math.sin(x*.17+Math.sin(y*.13)*1.8+Math.sin((x+y)*.07)*1.2);
+      const b=.5+.5*Math.sin(y*.23+Math.sin(x*.15)*1.6);
+      const warm=.5+.5*Math.sin((x-y)*.09+2.1);
+      const tone=.74+.30*a+.12*b; // ~0.74..1.16 multiplier
+      cols[i*3]=tone*(.96+.07*warm); cols[i*3+1]=tone*(.94+.04*warm); cols[i*3+2]=tone*(.95-.03*warm);
+    }
+    mudGeo.setAttribute('color',new THREE.BufferAttribute(cols,3));
+  }
+  const mud=new THREE.Mesh(mudGeo,
+    new THREE.MeshStandardMaterial({map:mudTex,roughness:.87,metalness:.05,color:0xc9b295,vertexColors:true}));
   mud.rotation.x=-Math.PI/2; mud.position.y=0; mud.receiveShadow=true; s.add(mud);
 
   const lineMat=std(0xe8e2d2,.8,.02);
@@ -63,8 +98,9 @@ export function buildArena(){
     p.scale.y=.55; p.receiveShadow=true; s.add(p);
   }
   const pileMat=std(0x4a3520,1,.02);
-  for(let i=0;i<7;i++){
-    let pileGeo: THREE.BufferGeometry=new THREE.IcosahedronGeometry(rand(1,2.2),2); // widened: mergeVertices below returns plain BufferGeometry
+  for(let i=0;i<PILE_SPOTS.length;i++){
+    const spot=PILE_SPOTS[i]!;
+    let pileGeo: THREE.BufferGeometry=new THREE.IcosahedronGeometry(spot.r,2); // widened: mergeVertices below returns plain BufferGeometry
     const pp=pileGeo.attributes.position, vs=new THREE.Vector3();
     // Hash noise on position (not per-vertex index) so polyhedron's duplicated verts displace together — no torn faces.
     for(let k=0;k<pp.count;k++){ vs.set(pp.getX(k),pp.getY(k),pp.getZ(k));
@@ -73,8 +109,8 @@ export function buildArena(){
     pileGeo=mergeVertices(pileGeo); // weld duplicated verts (hash above displaces coincident verts identically, so merge is safe) for smooth shading
     pileGeo.computeVertexNormals();
     const pile=new THREE.Mesh(pileGeo,pileMat);
-    pile.scale.y=.45+seededRand(900+i*7)()*.15;
-    pile.position.set(rand(-ARENA.hw+5,ARENA.hw-5),.05,rand(-ARENA.hd+4,ARENA.hd-4));
+    pile.scale.y=spot.scaleY;
+    pile.position.set(spot.x,.05,spot.z);
     pile.castShadow=pile.receiveShadow=true; s.add(pile);
   }
   // .85-deep segments: centre offset .43 puts inner faces on the physics walls (±hw/±hd).
@@ -112,15 +148,14 @@ export function buildArena(){
       if((m as THREE.MeshStandardMaterial)?.isMeshStandardMaterial) (m as THREE.MeshStandardMaterial).envMapIntensity=.35;
   });
   // Web Wheels Stack replaces the procedural corner stacks; tori return only if it fails (silent fallback).
-  const tireSpots=[[-ARENA.hw+2.5,-ARENA.hd+2.5],[ARENA.hw-2.5,-ARENA.hd+2.5],[-ARENA.hw+2.5,ARENA.hd-2.5],[ARENA.hw-2.5,ARENA.hd-2.5],[0,-ARENA.hd+2.5]];
   const stackRand=seededRand(7);
   new GLTFLoader().load('assets/web/props/a6ce9805-6de2-48e9-b435-69677938e011.glb', gltf=>{
-    for(const [x,z] of tireSpots){
+    for(const {x,z} of TIRE_SPOTS){
       const c=gltf.scene.clone(true); // node scale x100 is inside the file; x1.7 gives ~1.1m wide / 1.0m tall
       c.position.set(x,0,z); c.rotation.y=stackRand()*Math.PI*2; c.scale.setScalar(1.7);
       tuneWebProp(c); s.add(c);
     }
-  }, undefined, ()=>{ for(const [x,z] of tireSpots) tireStack(x,z,3); });
+  }, undefined, ()=>{ for(const {x,z} of TIRE_SPOTS) tireStack(x,z,3); });
 
   const rampG=new THREE.Group(); rampG.position.set(...(RAMP.pos as [number, number, number])); rampG.rotation.z=RAMP.angle; s.add(rampG);
   box(RAMP.half[0]*2,.14,RAMP.half[2]*2,std(0x5b4a33,.8,.2),0,0,0,rampG);
@@ -167,7 +202,7 @@ export function buildArena(){
   initTracksideCrowd(s);
 
   const lampMat=new THREE.MeshBasicMaterial({color:0xfff2cf});
-  lampMat.color.setRGB(2.2,2.0,1.7); // HDR >1: heads bloom slightly under post instead of flat white rectangles
+  lampMat.color.setRGB(2.2,2.0,1.7); // HDR >1: heads stay bright white through tone mapping
   [[-(ARENA.hw+8),-(ARENA.hd+7)],[ARENA.hw+8,-(ARENA.hd+7)],[-(ARENA.hw+8),ARENA.hd+7],[ARENA.hw+8,ARENA.hd+7]].forEach(([x,z])=>{
     const g=new THREE.Group(); g.position.set(x,0,z); s.add(g);
     const pole=new THREE.Mesh(new THREE.CylinderGeometry(.22,.3,13,10),darkSteelMat); pole.position.y=6.5; pole.castShadow=true; g.add(pole);
@@ -257,14 +292,27 @@ export function buildArena(){
     sports.position.set(ARENA.hw+14,.01,16); sports.rotation.y=-2.3; // wheels sit 1cm under in the file: lift .01; front +Z, nose angled at the ring
     s.add(sports);
   }, undefined, ()=>{});
-  const treeMat=std(0x14261a,1,.02), trunkMat=std(0x3a2a18,.95,.02);
+  // Two-tone pines: a darker wide lower cone + a lighter, greener upper cone so the silhouette
+  // separates from the dark outer ground at distance (single near-black cones read as floating
+  // triangles in arena view). Seeded per-tree scale/yaw/hue pair keeps the ring from looking stamped.
+  const treePairs: [THREE.Material, THREE.Material][]=[
+    [std(0x14261a,1,.02),std(0x22402a,1,.02)],
+    [std(0x18291e,1,.02),std(0x27502e,1,.02)],
+    [std(0x111f26,1,.02),std(0x1d3440,1,.02)],
+  ];
+  const trunkMat=std(0x3a2a18,.95,.02);
   const tr=seededRand(4);
   for(let i=0;i<26;i++){
-    const a=tr()*Math.PI*2, rad=rand(78,125), x=Math.cos(a)*rad, z=Math.sin(a)*rad;
+    const a=tr()*Math.PI*2, rad=78+tr()*47, x=Math.cos(a)*rad, z=Math.sin(a)*rad;
     if(z<-40 && Math.abs(x)<55) continue;
-    const tg=new THREE.Group(); tg.position.set(x,0,z); s.add(tg);
-    const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.22,.34,3,7),trunkMat); trunk.position.y=1.5; tg.add(trunk);
-    const cone=new THREE.Mesh(new THREE.ConeGeometry(rand(1.8,2.8),rand(5,8),8),treeMat); cone.position.y=5.4; cone.castShadow=true; tg.add(cone);
+    const tg=new THREE.Group(); tg.position.set(x,0,z); tg.rotation.y=tr()*Math.PI*2;
+    tg.scale.setScalar(.85+tr()*.5); s.add(tg);
+    const [lowerMat,upperMat]=treePairs[Math.floor(tr()*3)];
+    const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.22,.34,3.4,7),trunkMat); trunk.position.y=1.7; tg.add(trunk);
+    const coneR=1.9+tr()*1.0, coneH=4.6+tr()*2.2;
+    const cone=new THREE.Mesh(new THREE.ConeGeometry(coneR,coneH,8),lowerMat); cone.position.y=3.2+coneH/2; cone.castShadow=true; tg.add(cone);
+    const top=new THREE.Mesh(new THREE.ConeGeometry(coneR*.58,coneH*.62,8),upperMat);
+    top.position.y=3.2+coneH*.78; tg.add(top); // overlaps the lower cone's upper third: stepped two-tone read
   }
   const n=700, sp=new Float32Array(n*3);
   for(let i=0;i<n;i++){

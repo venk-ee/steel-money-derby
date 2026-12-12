@@ -98,7 +98,7 @@ export function buildGarage(){
   turntable=garageRefs.turntable=new THREE.Group(); s.add(turntable);
   const disc=new THREE.Mesh(new THREE.CylinderGeometry(3.5,3.65,.18,40),std(0x2a313c,.45,.7));
   disc.position.y=.09; disc.receiveShadow=true; disc.castShadow=true; turntable.add(disc);
-  const ring=new THREE.Mesh(new THREE.TorusGeometry(3.42,.045,8,48),std(0xff8c1a,.4,.4,{emissive:0xff7a00,emissiveIntensity:.22})); // under bloom threshold: accent, not a portal
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(3.42,.045,8,48),std(0xff8c1a,.4,.4,{emissive:0xff7a00,emissiveIntensity:.22})); // dim accent, not a portal
   ring.rotation.x=Math.PI/2; ring.position.y=.19; turntable.add(ring);
 
   const lift=new THREE.Group(); lift.position.set(-10.5,0,-8); lift.rotation.y=.25; s.add(lift);
