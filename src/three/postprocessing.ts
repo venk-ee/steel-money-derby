@@ -91,7 +91,10 @@ export function createPostStack(renderer: THREE.WebGLRenderer, { enabled = true 
   const renderPass = new RenderPass(null as unknown as THREE.Scene, null as unknown as THREE.Camera);
   composer.addPass(renderPass);
 
-  const bloomPass = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.32, 0.55, 0.82);
+  // Threshold 1.0 (was .82): BEFORE screenshots showed bright diffuse (spot pools, gold paint,
+  // garage floor lines) crossing .82 and blooming into a transient white blob in arena view.
+  // Lamp heads (HDR ~2.2) and neon cores still exceed 1.0, so intentional glow survives.
+  const bloomPass = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.30, 0.55, 1.0);
   composer.addPass(bloomPass);
 
   const gradePass = new ShaderPass(GradeShader);
