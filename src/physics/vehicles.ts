@@ -5,7 +5,7 @@ import { S } from '../core/state';
 import { computeStats } from '../core/stats';
 import { buildCarMesh, updateAxles } from '../three/carMesh';
 import { softCircleTex } from '../three/textures';
-import { handleCollision } from './damage';
+import { handleCollision, killCar } from './damage';
 import type { CollideEventLike } from './damage';
 import { yawForDir } from './world';
 import { ARENA } from '../core/parts';
@@ -107,6 +107,13 @@ export function applyDrive(car: Car,throttle: number,steer: number,brake: boolea
     if(throttle>0&&fwdSpeed>top) taper=clamp(1-(fwdSpeed-top)/4,0,1); // narrower taper: was /7, measured top speed overshot nominal by ~5 m/s
     if(throttle<0&&fwdSpeed<-9) taper=clamp(1-(-fwdSpeed-9)/4,0,1);
     force=car.stats.engineForce*throttle*powerMul*taper*(boosting?1.65:1)*((pd&&pd.doorL>60)?.9:1); // caved-in driver door: shaken driver, weaker throttle
+    // Launch wheelspin measured from settled standstill, full throttle (default muscle/RWD/knobby):
+    // driven surface speed was 2.18x fwdSpeed at 0.10 s and 1.29x at 0.25 s (1.13x at 0.50 s, never
+    // cannon-sliding on knobbies, but lower-grip builds cross the sliding threshold where cannon pins
+    // visual rotation to -30 rad/s). Ramp positive force in with road speed like a clutch: 35% at a
+    // standstill, full force by 2.5 m/s. Airborne drop test measured a fixed 12.9 m/s surface speed
+    // at 11.6 m/s vehicle speed (1.11x, not egregious), so no airborne force cut is applied.
+    if(throttle>0) force*=clamp(Math.abs(fwdSpeed)/2.5,0.35,1);
   }
   for(let i=0;i<4;i++) v.applyEngineForce(0,i);
   if(car.alive) car.stats.driven.forEach(i=>v.applyEngineForce(force,i));
@@ -135,23 +142,28 @@ export function applyDrive(car: Car,throttle: number,steer: number,brake: boolea
   const handRearBrake=7.5;
   for(let i=0;i<4;i++) v.setBrake(handbrake?(i<2?0:handRearBrake):brakeF,i);
   // handbrake: rear frictionSlip fixed at 1.15 (front keeps stats friction), so the rear breaks loose
+  // Low-speed launch grip (+25% frictionSlip below 5 m/s, all wheels incl. the front helper):
+  // raises the impulse ceiling for sliding/breakaway during the torque-ramp phase above.
+  const launchGrip=Math.abs(fwdSpeed)<5?1.25:1;
   let slip=handbrake?1.15:car.stats.friction*(Math.min(...car.tires)<25?.62:1);
   if((pd&&pd.rear>45)||(car.lastHitZone==='rear'&&car.damage>45)) slip*=.85;
+  slip*=launchGrip;
   v.wheelInfos[2].frictionSlip=slip; v.wheelInfos[3].frictionSlip=slip;
-  v.wheelInfos[0].frictionSlip=statsFrictionFront(car);
-  v.wheelInfos[1].frictionSlip=statsFrictionFront(car);
+  v.wheelInfos[0].frictionSlip=statsFrictionFront(car)*launchGrip;
+  v.wheelInfos[1].frictionSlip=statsFrictionFront(car)*launchGrip;
 }
 function statsFrictionFront(car: Car): number{ return car.stats.friction*(Math.min(car.tires[0],car.tires[1])<25?.62:1); }
 
 export function syncCarMesh(car: Car): void{
-  // OOB guard: a car launched clean over a wall (ramp flight) would otherwise tumble
-  // forever on the infinite ground plane outside. Threshold sits 1.5 m beyond the wall
-  // face, past anything normal wall contact can reach (the centre stops well inside it).
-  if(Math.abs(car.body.position.x)>ARENA.hw+1.5||Math.abs(car.body.position.z)>ARENA.hd+1.5){
-    car.body.position.x=clamp(car.body.position.x,-(ARENA.hw-2),ARENA.hw-2);
-    car.body.position.z=clamp(car.body.position.z,-(ARENA.hd-2),ARENA.hd-2);
-    resetCarUpright(car);
-    car.body.interpolatedPosition.set(car.body.position.x,car.body.position.y,car.body.position.z);
+  // Failsafe ONLY (no teleport/clamp in normal play): containment is the 9 m
+  // physics walls in world.ts. A non-finite state or a car somehow >30 m past
+  // a wall face (unreachable behind those walls) is disabled in place.
+  const bp=car.body.position, bv=car.body.velocity;
+  if(!Number.isFinite(bp.x)||!Number.isFinite(bp.y)||!Number.isFinite(bp.z)
+    ||!Number.isFinite(bv.x)||!Number.isFinite(bv.y)||!Number.isFinite(bv.z)
+    ||Math.abs(bp.x)>ARENA.hw+30||Math.abs(bp.z)>ARENA.hd+30){
+    bv.set(0,0,0); car.body.angularVelocity.set(0,0,0);
+    killCar(car,null);
   }
   car.group.position.copy(car.body.interpolatedPosition as unknown as THREE.Vector3);
   car.group.quaternion.copy(car.body.interpolatedQuaternion as unknown as THREE.Quaternion);

@@ -9,13 +9,14 @@ import { arenaScene } from './three/arenaScene';
 import { updateParticles, spawnDust } from './three/particles';
 import { updateCrowd } from './three/crowd';
 import { applyDrive, syncCarMesh, frontVector, resetCarUpright } from './physics/vehicles';
-import { updateDamageFx, updateDebrisInteractions } from './physics/damage';
+import { updateDamageFx, updateDebrisInteractions, getRewardState } from './physics/damage';
 import { flushCollisionCapture, getCaptureRecords } from './physics/collisionCapture';
 import { updateAI } from './game/ai';
 import { bindInput, readPlayerInput, resetInput, keys, setInputOverride } from './game/input';
 import type { PlayerInput, SteelMoneySnapshot } from './game/input';
 import { clamp, reseedRandom } from './core/utils';
 import { yawForDir } from './physics/world';
+import type { PanelDamage } from './core/types';
 import { createCameraRig } from './game/cameraRig';
 import { initRace, startDerby, exitToGarage, updateCountdown, checkEndConditions } from './game/race';
 import { populateOptions, refreshSelections, buildStatBars, updateStatsPanel, wireGarageUI, bindBuilderTabs, bindRandomBuild, bindPanelToggle } from './ui/builder';
@@ -64,7 +65,16 @@ toast('Steel Money garage. Fit your parts, then start the derby.');
 // ?debug sandbox helpers: plain JSON-safe snapshot, input override, teleport.
 // Debug time scale (default 1): scales countdown/racing dt and physics stepping.
 let timeScale = 1;
+let playerBoosting = false; // latest inp.boosting from readPlayerInput (snapshot observability)
 function r3(n: number): number { return Math.round(n * 1000) / 1000; }
+function panelDamageSnapshot(pd: PanelDamage | null): PanelDamage | null {
+  return pd ? {
+    nose: r3(pd.nose), hood: r3(pd.hood), fenderFL: r3(pd.fenderFL), fenderFR: r3(pd.fenderFR),
+    doorL: r3(pd.doorL), doorR: r3(pd.doorR), roof: r3(pd.roof), rear: r3(pd.rear),
+    wheelFL: r3(pd.wheelFL), wheelFR: r3(pd.wheelFR), wheelRL: r3(pd.wheelRL), wheelRR: r3(pd.wheelRR),
+  } : null;
+}
+function upYSnapshot(q: THREE.Quaternion): number { return r3(1 - 2 * (q.x * q.x + q.z * q.z)); } // Y of rotated (0,1,0)
 function snapshot(): SteelMoneySnapshot {
   const cars: SteelMoneySnapshot['cars'] = S.cars.map((c) => ({
     id: c.id,
@@ -73,6 +83,8 @@ function snapshot(): SteelMoneySnapshot {
     pos: [r3(c.body.position.x), r3(c.body.position.y), r3(c.body.position.z)],
     vel: [r3(c.body.velocity.x), r3(c.body.velocity.y), r3(c.body.velocity.z)],
     damage: r3(c.damage),
+    panelDamage: panelDamageSnapshot(c.panelDamage),
+    upY: upYSnapshot(c.group.quaternion),
     points: r3(c.points),
     kos: c.kos,
     name: c.name,
@@ -86,6 +98,7 @@ function snapshot(): SteelMoneySnapshot {
   if (p && p.body) {
     const fwd = p.body.quaternion.vmult(new CANNON.Vec3(0, 0, -1)); // car front = -Z
     const px = p.body.position.x, pz = p.body.position.z;
+    const rew = getRewardState(p);
     player = {
       id: p.id,
       alive: p.alive,
@@ -96,12 +109,17 @@ function snapshot(): SteelMoneySnapshot {
       gear: S.lastGear,
       heading: r3(yawForDir(fwd.x, fwd.z)),
       damage: r3(p.damage),
+      panelDamage: panelDamageSnapshot(p.panelDamage),
+      upY: upYSnapshot(p.group.quaternion),
+      wheelsOnGround: p.vehicle.numWheelsOnGround,
+      boosting: playerBoosting,
       engineCond: r3(p.engineCond),
       tires: p.tires.map(r3),
       boost: r3(p.boost),
       points: r3(p.points),
       kos: p.kos,
       aliveCount: carsAlive,
+      reward: { total: r3(rew.total), dealt: r3(rew.dealt), taken: r3(rew.taken), kos: rew.kos },
     };
     centerDist = r3(Math.hypot(px, pz));
     headingToCenter = r3(yawForDir(-px, -pz));
@@ -195,16 +213,19 @@ function animate() {
     const player = S.playerCar;
     if (player) {
       if (S.mode === 'countdown') {
+        playerBoosting = false;
         applyDrive(player, 0, 0, true, false, false);
         throttleLvl = keys.up ? 0.8 : 0.18;
         engLoad = keys.up ? 0.85 : 0.15; // revving against the brake strains the engine
       } else if (S.mode === 'racing') {
         const inp = readPlayerInput(dt, player);
         boosting = inp.boosting;
+        playerBoosting = inp.boosting;
         throttleLvl = Math.abs(inp.throttle) > 0 ? 1 : 0.3;
         engLoad = inp.boosting ? 1 : (inp.throttle > 0 ? 0.7 : 0);
         applyDrive(player, inp.throttle, inp.steer, inp.brake, inp.handbrake, inp.boosting);
       } else {
+        playerBoosting = false;
         applyDrive(player, 0, 0, true, false, false);
       }
     }

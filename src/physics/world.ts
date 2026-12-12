@@ -31,11 +31,13 @@ export function createWorld(): void{
     b.addShape(new CANNON.Box(new CANNON.Vec3(w/2,h/2,d/2)));
     b.position.set(x,y,z); world.addBody(b); return b;
   }
-  // Inner faces at ±hw/±hd, matching the visible barriers.
-  wallBox(ARENA.hw*2+4,3,2,0,1.5,-ARENA.hd-1);
-  wallBox(ARENA.hw*2+4,3,2,0,1.5,ARENA.hd+1);
-  wallBox(2,3,ARENA.hd*2+4,-ARENA.hw-1,1.5,0);
-  wallBox(2,3,ARENA.hd*2+4,ARENA.hw+1,1.5,0);
+  // Inner faces at ±hw/±hd, matching the visible barriers. 9 m tall: a ramp
+  // launch (apex metres high at 15+ m/s) is contained by physics, never by
+  // a scripted teleport/clamp in syncCarMesh.
+  wallBox(ARENA.hw*2+4,9,2,0,4.5,-ARENA.hd-1);
+  wallBox(ARENA.hw*2+4,9,2,0,4.5,ARENA.hd+1);
+  wallBox(2,9,ARENA.hd*2+4,-ARENA.hw-1,4.5,0);
+  wallBox(2,9,ARENA.hd*2+4,ARENA.hw+1,4.5,0);
   const ramp=new CANNON.Body({mass:0,material:wallMaterial});
   ramp.addShape(new CANNON.Box(new CANNON.Vec3(RAMP.half[0]!,RAMP.half[1]!,RAMP.half[2]!)));
   ramp.position.set(RAMP.pos[0]!,RAMP.pos[1]!,RAMP.pos[2]!);

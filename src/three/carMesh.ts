@@ -9,19 +9,20 @@ import { std, steelMat, darkSteelMat, chromeMat, box, tubeBetween, roundedBox } 
 // E = 0.5·μ·v² (μ = reduced mass of victim/attacker; physicsMass is kg/10 per stats.ts, so E is in game-joules),
 // panel thickness t from body width, falloff radius R = K·sqrt(depth·len), len = body length.
 // Panel-motion/glass numbers are fractions of the 0..100 panelDamage scale unless a unit (rad, m) is given.
-const STEEL_YIELD=5.0e5; // game-J/m^3 effective plastic work density of the buckling sheet section; with deformCar's formula mu=80, len=5, wid=2 gives v=6->0.052 m, 12->0.104 m, 18->0.156 m
-export const DEFORM_MIN_SPEED_MS=3; // m/s: below this a hit scuffs, it does not dent
+const STEEL_YIELD=2.55e5; // game-J/m^3 effective plastic work density of the buckling sheet section; with deformCar's formula mu=80, len=5, wid=2 gives v=6->0.073 m, 12->0.146 m, 18->0.218 m. Lowered from 5.0e5 after staged-hit measurement (single 16 m/s front hit dented only ~0.13 m): depth scales as 1/sqrt(YIELD), so this is ~1.4x deeper.
+export const DEFORM_MIN_SPEED_MS=1.7; // m/s: aligned with the damage threshold in damage.ts (impact>=1.7 takes damage), so every damaging hit can dent. Measured: a 1.70 m/s hit dealt 0.70 damage with 0 mm dent at the old 2.2 gate; at 2.36 m/s the dent depth is already ~31 mm at STEEL_YIELD=2.55e5.
 const SHEET_PER_HALF_WIDTH=0.014; // m per m: panelThickness = this*(wid/2) (~0.014 m section proxy at wid=2 m)
 const DENT_SPREAD_K=2.2; // dimensionless: R = K*sqrt(depth*L)
 const DENT_RADIUS_MIN_M=0.35, DENT_RADIUS_MAX_M=0.9; // m, falloff clamp
-const MAX_DENT_FRACTION=0.09; // * min(len,wid) [m] -> ~0.18 m per-hit cap at car scale
-const CUMULATIVE_DENT_CAP=1.6; // * maxDent safety cap on summed per-vertex offsets
+const MAX_DENT_FRACTION=0.13; // * min(len,wid) [m] -> ~0.25 m per-hit cap at car scale
+const CUMULATIVE_DENT_CAP=2.0; // * maxDent safety cap on summed per-vertex offsets
 const DENT_MAX_VERTS_PER_HIT=2500; // dimensionless safeguard on verts moved per hit
 const PANEL_EXTRUDE_STEPS=8; // extrusion layers across a panel's width, so dent vertices exist at panel centres
 export const DETACH_BUMPER_PANEL=75; // panelDamage (0..100) at which a bumper sheds its retention
 export const DETACH_DOOR_PANEL=88; // panelDamage (0..100) at which a door sheds its retention (hinges/latch hold longer than bumper mounts)
-const HOOD_LIFT_RAD=0.5, TRUNK_LIFT_RAD=0.35, DOOR_TILT_RAD=0.16, ROOF_TILT_RAD=0.06; // rad at panelDamage=100
-const DOOR_BULGE_M=0.05, ROOF_DROP_M=0.06, BODY_DROP_M=0.03, BUMPER_SLIDE_M=0.12, FENDER_SLIDE_M=0.10; // m at panelDamage=100
+const POSE_CURVE_EXP=0.8; // pose fraction = (panelDamage/100)^exp in applyDamageVisual: light-hit screenshots at panel~8 showed linear poses invisible (e.g. hood lift 0.023 rad after 3x4 m/s front hits); ^0.8 gives ~+66% early response at panel 8 and is identical at panel 0 and 100
+const HOOD_LIFT_RAD=0.75, TRUNK_LIFT_RAD=0.5, DOOR_TILT_RAD=0.24, ROOF_TILT_RAD=0.06; // rad at panelDamage=100
+const DOOR_BULGE_M=0.09, ROOF_DROP_M=0.10, BODY_DROP_M=0.05, BUMPER_SLIDE_M=0.18, FENDER_SLIDE_M=0.15; // m at panelDamage=100
 const WHEEL_DEFLATE=0.12; // radial scale loss at full deficit (wheel panel=100 or tire flat) -> s=0.88
 const FLAT_TIRE_CONDITION=25; // tire condition (0..100) below which the tire reads flat (full deficit)
 const GLASS_OPACITY_LOSS=0.45; // opacity fraction lost at stress=1 (roof/hood panelDamage=100)
@@ -602,19 +603,22 @@ export function applyDamageVisual(car: Car){
   const pd=car.panelDamage||null;
   const pv=(name: keyof PanelDamage)=>pd?(pd[name]||0):d*100;
   const hood=pv('hood'), rear=pv('rear'), doorL=pv('doorL'), doorR=pv('doorR'), roof=pv('roof'), nose=pv('nose');
-  if(p.hoodPivot) p.hoodPivot.rotation.x=hood/100*HOOD_LIFT_RAD; // pivot at cowl (rear edge): +rot.x lifts the nose edge up
-  if(p.trunkPivot) p.trunkPivot.rotation.x=-rear/100*TRUNK_LIFT_RAD; // pivot at front edge: -rot.x lifts the tail edge up
+  // Pose fraction (panelDamage 0..100 -> 0..1, curved per POSE_CURVE_EXP); detach checks below still use raw panels.
+  const pf=(v: number)=>Math.pow(clamp(v/100,0,1),POSE_CURVE_EXP);
+  const hoodF=pf(hood), rearF=pf(rear), doorLF=pf(doorL), doorRF=pf(doorR), roofF=pf(roof), noseF=pf(nose);
+  if(p.hoodPivot) p.hoodPivot.rotation.x=hoodF*HOOD_LIFT_RAD; // pivot at cowl (rear edge): +rot.x lifts the nose edge up
+  if(p.trunkPivot) p.trunkPivot.rotation.x=-rearF*TRUNK_LIFT_RAD; // pivot at front edge: -rot.x lifts the tail edge up
   const doorBaseX=b.dims.wid/2+.01;
-  if(p.doorL){ p.doorL.rotation.z=doorL/100*DOOR_TILT_RAD; p.doorL.position.x=-doorBaseX-doorL/100*DOOR_BULGE_M; }
-  if(p.doorR){ p.doorR.rotation.z=-doorR/100*DOOR_TILT_RAD; p.doorR.position.x=doorBaseX+doorR/100*DOOR_BULGE_M; }
-  if(p.roofSlab){ p.roofSlab.rotation.z=roof/100*ROOF_TILT_RAD*(car.crumpleSide||1); p.roofSlab.position.y=b.dims.cabH*.92+.44-roof/100*ROOF_DROP_M; }
-  if(p.bumperF) p.bumperF.position.z=-(b.dims.len/2+.1)+nose/100*BUMPER_SLIDE_M;
-  if(p.bumperR) p.bumperR.position.z=(b.dims.len/2+.1)-rear/100*BUMPER_SLIDE_M;
+  if(p.doorL){ p.doorL.rotation.z=doorLF*DOOR_TILT_RAD; p.doorL.position.x=-doorBaseX-doorLF*DOOR_BULGE_M; }
+  if(p.doorR){ p.doorR.rotation.z=-doorRF*DOOR_TILT_RAD; p.doorR.position.x=doorBaseX+doorRF*DOOR_BULGE_M; }
+  if(p.roofSlab){ p.roofSlab.rotation.z=roofF*ROOF_TILT_RAD*(car.crumpleSide||1); p.roofSlab.position.y=b.dims.cabH*.92+.44-roofF*ROOF_DROP_M; }
+  if(p.bumperF) p.bumperF.position.z=-(b.dims.len/2+.1)+noseF*BUMPER_SLIDE_M;
+  if(p.bumperR) p.bumperR.position.z=(b.dims.len/2+.1)-rearF*BUMPER_SLIDE_M;
   if(p.fenders){
     const fx=b.dims.wid*.46-.025; // matches flare build x (sideX-.025)
     // Rear fenders have no dedicated panel keys in damage.ts; they ride the rear panel.
     const fdefs: [string, keyof PanelDamage, number][]=[['FL','fenderFL',-1],['FR','fenderFR',1],['RL','rear',-1],['RR','rear',1]];
-    for(const [key,panel,sx] of fdefs){ const f=p.fenders[key]; if(f) f.position.x=sx*fx-sx*pv(panel)/100*FENDER_SLIDE_M; }
+    for(const [key,panel,sx] of fdefs){ const f=p.fenders[key]; if(f) f.position.x=sx*fx-sx*pf(pv(panel))*FENDER_SLIDE_M; }
   }
   // Detachment (idempotent here; damage.ts fires the debris burst on the crossing):
   // panels only ever grow, so a hidden part stays hidden.
@@ -623,7 +627,7 @@ export function applyDamageVisual(car: Car){
   if(p.doorL) p.doorL.visible=doorL<DETACH_DOOR_PANEL;
   if(p.doorR) p.doorR.visible=doorR<DETACH_DOOR_PANEL;
   b.bodyG.scale.set(1,1,1); // no uniform squash: crumple comes from panels + vertex dents
-  b.bodyG.position.y=-d*BODY_DROP_M;
+  b.bodyG.position.y=-Math.pow(clamp(d,0,1),POSE_CURVE_EXP)*BODY_DROP_M;
   // Wheels keep physics transforms (position/quaternion are overwritten every frame),
   // but scale is ours alone: wheel-local X is the axle, so (1,s,s) shrinks the radial
   // plane only = bent-rim / flat-tire illusion that rotates with the wheel.
@@ -631,11 +635,11 @@ export function applyDamageVisual(car: Car){
   if(b.wheels) for(let i=0;i<b.wheels.length;i++){
     const w=b.wheels[i]; if(!w) continue;
     const flat=car.tires&&car.tires[i]<FLAT_TIRE_CONDITION?1:0; // flat tire = full deficit on its own
-    const s=1-WHEEL_DEFLATE*Math.max(pv(wheelPanels[i])/100,flat);
+    const s=1-WHEEL_DEFLATE*Math.pow(clamp(Math.max(pv(wheelPanels[i])/100,flat),0,1),POSE_CURVE_EXP);
     w.scale.set(1,s,s);
   }
   if(p.glassMat){
-    const stress=clamp(Math.max(roof,hood)/100,0,1);
+    const stress=pf(Math.max(roof,hood));
     p.glassMat.opacity=1-GLASS_OPACITY_LOSS*stress;
     p.glassMat.color.lerpColors(GLASS_BASE_COLOR,GLASS_PALE_COLOR,GLASS_WHITEN*stress);
   }

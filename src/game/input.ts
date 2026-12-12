@@ -1,7 +1,7 @@
 import { clamp } from '../core/utils';
 import { S } from '../core/state';
 import { ensureAudio } from '../audio/audioEngine';
-import type { Car, GameMode } from '../core/types';
+import type { Car, GameMode, PanelDamage } from '../core/types';
 
 
 export interface KeyState {
@@ -33,9 +33,19 @@ export interface SteelMoneySnapshotCar {
   pos: [number, number, number];
   vel: [number, number, number];
   damage: number;
+  panelDamage: PanelDamage | null;
+  upY: number;
   points: number;
   kos: number;
   name: string;
+}
+
+// Dense RL reward channel (cumulative; see damage.ts getRewardState).
+export interface SteelMoneySnapshotReward {
+  total: number;
+  dealt: number;
+  taken: number;
+  kos: number;
 }
 
 export interface SteelMoneySnapshotPlayer {
@@ -48,12 +58,17 @@ export interface SteelMoneySnapshotPlayer {
   gear: string;
   heading: number;
   damage: number;
+  panelDamage: PanelDamage | null;
+  upY: number;
+  wheelsOnGround: number;
+  boosting: boolean;
   engineCond: number;
   tires: number[];
   boost: number;
   points: number;
   kos: number;
   aliveCount: number;
+  reward: SteelMoneySnapshotReward;
 }
 
 export interface SteelMoneySnapshotNearest {
