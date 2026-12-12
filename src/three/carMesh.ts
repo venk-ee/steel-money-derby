@@ -9,19 +9,19 @@ import { std, steelMat, darkSteelMat, chromeMat, box, tubeBetween, roundedBox } 
 // E = 0.5·μ·v² (μ = reduced mass of victim/attacker; physicsMass is kg/10 per stats.ts, so E is in game-joules),
 // panel thickness t from body width, falloff radius R = K·sqrt(depth·len), len = body length.
 // Panel-motion/glass numbers are fractions of the 0..100 panelDamage scale unless a unit (rad, m) is given.
-const STEEL_YIELD=5.0e5; // game-J/m^3 effective plastic work density of the buckling sheet section; with deformCar's formula mu=80, len=5, wid=2 gives v=6->0.052 m, 12->0.104 m, 18->0.156 m
-export const DEFORM_MIN_SPEED_MS=3; // m/s: below this a hit scuffs, it does not dent
+const STEEL_YIELD=2.55e5; // game-J/m^3 effective plastic work density of the buckling sheet section; with deformCar's formula mu=80, len=5, wid=2 gives v=6->0.073 m, 12->0.146 m, 18->0.218 m. Lowered from 5.0e5 after staged-hit measurement (single 16 m/s front hit dented only ~0.13 m): depth scales as 1/sqrt(YIELD), so this is ~1.4x deeper.
+export const DEFORM_MIN_SPEED_MS=2.2; // m/s: below this a hit scuffs, it does not dent
 const SHEET_PER_HALF_WIDTH=0.014; // m per m: panelThickness = this*(wid/2) (~0.014 m section proxy at wid=2 m)
 const DENT_SPREAD_K=2.2; // dimensionless: R = K*sqrt(depth*L)
 const DENT_RADIUS_MIN_M=0.35, DENT_RADIUS_MAX_M=0.9; // m, falloff clamp
-const MAX_DENT_FRACTION=0.09; // * min(len,wid) [m] -> ~0.18 m per-hit cap at car scale
-const CUMULATIVE_DENT_CAP=1.6; // * maxDent safety cap on summed per-vertex offsets
+const MAX_DENT_FRACTION=0.13; // * min(len,wid) [m] -> ~0.25 m per-hit cap at car scale
+const CUMULATIVE_DENT_CAP=2.0; // * maxDent safety cap on summed per-vertex offsets
 const DENT_MAX_VERTS_PER_HIT=2500; // dimensionless safeguard on verts moved per hit
 const PANEL_EXTRUDE_STEPS=8; // extrusion layers across a panel's width, so dent vertices exist at panel centres
 export const DETACH_BUMPER_PANEL=75; // panelDamage (0..100) at which a bumper sheds its retention
 export const DETACH_DOOR_PANEL=88; // panelDamage (0..100) at which a door sheds its retention (hinges/latch hold longer than bumper mounts)
-const HOOD_LIFT_RAD=0.5, TRUNK_LIFT_RAD=0.35, DOOR_TILT_RAD=0.16, ROOF_TILT_RAD=0.06; // rad at panelDamage=100
-const DOOR_BULGE_M=0.05, ROOF_DROP_M=0.06, BODY_DROP_M=0.03, BUMPER_SLIDE_M=0.12, FENDER_SLIDE_M=0.10; // m at panelDamage=100
+const HOOD_LIFT_RAD=0.75, TRUNK_LIFT_RAD=0.5, DOOR_TILT_RAD=0.24, ROOF_TILT_RAD=0.06; // rad at panelDamage=100
+const DOOR_BULGE_M=0.09, ROOF_DROP_M=0.10, BODY_DROP_M=0.05, BUMPER_SLIDE_M=0.18, FENDER_SLIDE_M=0.15; // m at panelDamage=100
 const WHEEL_DEFLATE=0.12; // radial scale loss at full deficit (wheel panel=100 or tire flat) -> s=0.88
 const FLAT_TIRE_CONDITION=25; // tire condition (0..100) below which the tire reads flat (full deficit)
 const GLASS_OPACITY_LOSS=0.45; // opacity fraction lost at stress=1 (roof/hood panelDamage=100)
