@@ -75,6 +75,7 @@ export interface SteelMoneySnapshot {
   raceTimer: number;
   opponents: number;
   timeScale: number;
+  headless: boolean;
   carsAlive: number;
   nearestOpponent: SteelMoneySnapshotNearest | null;
   centerDist: number | null;

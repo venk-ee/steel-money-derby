@@ -56,13 +56,21 @@ Append a flag to the dev-server URL — presence is enough, and flags combine
   pixel ratio 1, shadows disabled, the PMREM studio environment skipped, and
   the post-processing stack bypassed (direct render)
   (`src/three/renderer.ts`, `src/three/postprocessing.ts`, wired in `src/main.ts`).
+- `?headless` — RL fast mode: the simulation still steps (physics/AI/damage,
+  particles, camera rig and impact-audio triggers all run), but rendering
+  (`post.render` in garage and arena), HUD DOM updates
+  (`updateHUD`/`drawMinimap`/`tickDamageFlash`) and engine/skid audio updates
+  are skipped, and the garage showcase animation stops. Flags combine
+  (`?debug&headless&seed=7`); `?headless` alone also exposes the
+  `__steelMoney` debug API below. Toggle at runtime with
+  `__steelMoney.setHeadless(on)`; `snapshot().headless` reports the state.
 - `?debug` — exposes `window.__steelMoney = { S, startDerby, exitToGarage, ... }`
   (`src/main.ts`) for the browser console, e.g. inspect
   `__steelMoney.S.mode` / `.cars` / `.playerCar`, or jump straight in and out
   with `__steelMoney.startDerby()` / `__steelMoney.exitToGarage()`. It is also
   the AI-agent sandbox (all of it `?debug`-only; human play is unchanged):
   - `snapshot()` — plain JSON-safe observation (numbers rounded to 3dp):
-    `{mode, raceTime, raceTimer, opponents, timeScale, carsAlive,
+    `{mode, raceTime, raceTimer, opponents, timeScale, headless, carsAlive,
     nearestOpponent:{id,relPos:[x,z],dist,closingSpeed}|null, centerDist,
     headingToCenter, player:{id,alive,pos,vel,fwdSpeed,speedMph,gear,heading,damage,
     panelDamage:{nose,hood,fenderFL,fenderFR,doorL,doorR,roof,rear,wheelFL,wheelFR,wheelRL,wheelRR}|null,
@@ -81,24 +89,64 @@ Append a flag to the dev-server URL — presence is enough, and flags combine
     simulation and physics stepping; shown as `snapshot().timeScale`.
   - `reseed(n)` / `?seed=<int>` — mulberry32 `Math.random` stream (installed
     in `src/core/utils.ts` at startup for `?seed=`). `resetEpisode(seed?)` =
-    reseed (if given) + clear input override + `exitToGarage()` + `startDerby()`.
-    Honest note: cannon physics given the same dt + inputs is deterministic,
-    but rendering/headless frame timing is not — episodes are reproducible
-    modulo frame timing (and any RNG consumed by frame-timed effects).
+    clear input override + `exitToGarage()` + `ensureAudio()` + reseed (if
+    given) + `startDerby()` (car ids also reset, so id-derived AI skill
+    assigns identically per spawn slot on every seeded episode; the first
+    seeded reset runs one throwaway warmup derby so episode 1's seeded
+    stream matches later episodes).
+  - `stepSim(seconds)` — synchronous fixed stepping: advances
+    `floor(seconds*60)` steps of exactly 1/60 s (clamped to ≥0, at most 1200
+    steps per call) by calling the same `stepGame(1/60)` the rAF loop drives,
+    then returns `snapshot()`. Independent of `timeScale` and of rAF — a call
+    runs in one synchronous JS turn, so no frame can interleave. In garage
+    mode it is a no-op returning the current snapshot.
+  - `setHeadless(on)` — toggle the `?headless` fast mode at runtime.
 
-  Typical RL loop:
+  Fixed-step semantics & determinism: the countdown/racing/finished sim only
+  ever advances in exact 1/60 s `stepGame` steps. The rAF path feeds
+  `rawDt*timeScale` into an accumulator and runs whole steps out of it
+  (capped per frame, excess dropped — the old low-fps slow-down behaviour;
+  at 60 fps / timeScale 1 it is exactly one step per frame, as before), so
+  *human* play through rAF remains frame-timing dependent: how many steps
+  run between two observations depends on wall-clock frame times. The
+  `stepSim` path is the reproducible one: same seed (`resetEpisode(seed)` or
+  `?seed=`) + same input sequence applied per step + stepping only via
+  `stepSim` gives identical trajectories regardless of frame timing
+  (verified headlessly: repeated `resetEpisode(7)` + `setInput({throttle:1})`
+  + `stepSim(2.0)` and `stepSim(8.0)` runs matched exactly — max abs
+  deviation 0.0 at snapshot 3dp for player pos/vel/damage and every car's
+  pos/vel/damage/points). Two caveats for exact reproducibility: (1) do the
+  stepping synchronously — `setInput` + `stepSim` + `snapshot` (or the whole
+  episode) inside one CDP `Runtime.evaluate`; between separate evaluates the
+  rAF accumulator also steps the sim a wall-clock-dependent number of times;
+  (2) for collision-heavy episodes, let the recorded impact samples finish
+  loading first (`audioState().samplesPending === false`, waiting in the
+  garage where no sim time passes), since sampled vs synthesized impact
+  audio consumes the seeded stream differently. Headless skipping
+  (render/HUD/engine+skid) measured ≈1.5× faster than rendering-on for a
+  synchronous `stepSim(10)` in headless Chrome, on top of saving all
+  between-step rendering.
+
+  Typical RL loop (one CDP `Runtime.evaluate`, `awaitPromise` +
+  `returnByValue`; the episode loop itself is synchronous):
 
   ```js
   const sm = window.__steelMoney;
-  sm.resetEpisode(7);            // reseed + garage -> derby (countdown runs)
-  sm.setTimeScale(4);
-  while (sm.S.mode !== 'racing') await new Promise(r => setTimeout(r, 50));
-  for (;;) {
+  while (sm.audioState()?.samplesPending) await new Promise(r => setTimeout(r, 50));
+  sm.setHeadless(true);
+  sm.resetEpisode(7);                       // seeded countdown starts
+  sm.setInput({ throttle: 1, steer: 0 });
+  sm.stepSim(4);                            // fast-forward through countdown
+  const trajectory = [];
+  for (let i = 0; i < 360; i++) {           // 6 s of racing, 1 step per action
     const obs = sm.snapshot();
-    if (obs.mode !== 'racing') break;
-    sm.setInput({ throttle: 1, steer: 0 });   // <-- agent action here
-    await new Promise(r => setTimeout(r, 250 / sm.snapshot().timeScale));
+    if (!obs.player || obs.mode !== 'racing') break;
+    const d = Math.atan2(Math.sin(obs.headingToCenter - obs.player.heading),
+                         Math.cos(obs.headingToCenter - obs.player.heading));
+    sm.setInput({ throttle: 1, steer: Math.max(-1, Math.min(1, d)) }); // <-- agent action
+    trajectory.push(sm.stepSim(1 / 60));
   }
+  trajectory[trajectory.length - 1];        // final observation
   ```
 
 ## Architecture (FAANG-style SRP + KISS)

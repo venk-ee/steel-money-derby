@@ -65,6 +65,14 @@ toast('Steel Money garage. Fit your parts, then start the derby.');
 // ?debug sandbox helpers: plain JSON-safe snapshot, input override, teleport.
 // Debug time scale (default 1): scales countdown/racing dt and physics stepping.
 let timeScale = 1;
+// Fixed simulation step (s): every stepGame() call advances exactly this much
+// sim time. The rAF accumulator and __steelMoney.stepSim() both drive stepGame
+// at STEP_DT, so stepSim stepping is independent of frame timing.
+const STEP_DT = 1 / 60;
+// Headless RL mode (?headless flag or __steelMoney.setHeadless()): simulation
+// still steps via the accumulator / stepSim, but rendering, HUD DOM updates
+// and engine/skid audio updates are skipped.
+let headless = typeof location !== 'undefined' && new URLSearchParams(location.search).has('headless');
 let playerBoosting = false; // latest inp.boosting from readPlayerInput (snapshot observability)
 function r3(n: number): number { return Math.round(n * 1000) / 1000; }
 function panelDamageSnapshot(pd: PanelDamage | null): PanelDamage | null {
@@ -142,6 +150,7 @@ function snapshot(): SteelMoneySnapshot {
     raceTimer: r3(S.raceTimer),
     opponents: S.opponents,
     timeScale: r3(timeScale),
+    headless,
     carsAlive,
     nearestOpponent,
     centerDist,
@@ -173,20 +182,140 @@ function teleportPlayer(x: number, z: number, yaw?: number) {
 function setTimeScale(x: number) {
   if (Number.isFinite(x)) timeScale = clamp(x, 0.1, 8);
 }
+function setHeadless(on: boolean) {
+  headless = !!on;
+}
 function reseed(n: number) {
   if (Number.isFinite(n)) reseedRandom(Math.trunc(n));
 }
+let episodeWarmed = false;
 function resetEpisode(seed?: number) {
-  if (seed !== undefined && seed !== null && Number.isFinite(seed)) reseedRandom(Math.trunc(seed));
   setInputOverride(null);
   exitToGarage();
+  // Create the AudioContext (its noise-buffer fill draws ~2 s of Math.random)
+  // BEFORE reseeding, so first-episode audio init cannot shift the seeded
+  // stream relative to later episodes: the reseed then starts exactly at
+  // startDerby() on every episode. Car ids are likewise reset so per-car
+  // id-derived AI skill/jitter assigns identically to each spawn slot.
+  ensureAudio();
+  const seedGiven = seed !== undefined && Number.isFinite(seed);
+  if (seedGiven && !episodeWarmed) {
+    // First derby construction in a session draws extra Math.random values
+    // (THREE assigns a UUID, 4 draws, to every object it creates, and the
+    // first car builds create more of them) before AI configs are picked,
+    // which would shift episode 1's seeded stream vs later episodes. One
+    // throwaway cycle absorbs that; steady-state episodes then match.
+    episodeWarmed = true;
+    startDerby();
+    exitToGarage();
+  }
+  if (seedGiven) reseedRandom(Math.trunc(seed));
+  S.carIdSeq = 0;
   startDerby();
 }
-if (S.debug) window.__steelMoney = { S, startDerby, exitToGarage, crashRecords: getCaptureRecords, audioState: getAudioDebugState, snapshot, setInput, teleportPlayer, setTimeScale, reseed, resetEpisode };
+if (S.debug || headless) {
+  window.__steelMoney = { S, startDerby, exitToGarage, crashRecords: getCaptureRecords, audioState: getAudioDebugState, snapshot, setInput, teleportPlayer, setTimeScale, reseed, resetEpisode, stepSim, setHeadless };
+  ensureAudio(); // debug/headless only: start audio + sample loading at boot
+}
 
 const clock = new THREE.Clock();
 const _wv = new THREE.Vector3(), _fwd = new THREE.Vector3();
-let hudAcc = 0, miniAcc = 0, elapsed = 0;
+let hudAcc = 0, miniAcc = 0, elapsed = 0, simAcc = 0;
+
+// Advances the countdown/racing/finished simulation by exactly dtSim seconds
+// (callers always pass STEP_DT): countdown/race timers, player + AI drive,
+// one cannon world.step, mesh sync / damage FX, debris / particles / crowd,
+// end conditions, camera rig, then (unless headless) damage flash, engine /
+// skid audio and HUD / minimap updates. Extracted verbatim from the old
+// animate() race block, so the operation order is unchanged; the only
+// changes are dt -> dtSim and the headless guards around the presentation
+// calls at the end.
+function stepGame(dtSim: number): void {
+  if (!S.world || (S.mode !== 'countdown' && S.mode !== 'racing' && S.mode !== 'finished')) return;
+  if (S.mode === 'countdown') updateCountdown(dtSim);
+  if (S.mode === 'racing') { S.raceTime += dtSim; S.raceTimer -= dtSim; }
+
+  let boosting = false, throttleLvl = 0, engLoad = 0;
+  const player = S.playerCar;
+  if (player) {
+    if (S.mode === 'countdown') {
+      playerBoosting = false;
+      applyDrive(player, 0, 0, true, false, false);
+      throttleLvl = keys.up ? 0.8 : 0.18;
+      engLoad = keys.up ? 0.85 : 0.15; // revving against the brake strains the engine
+    } else if (S.mode === 'racing') {
+      const inp = readPlayerInput(dtSim, player);
+      boosting = inp.boosting;
+      playerBoosting = inp.boosting;
+      throttleLvl = Math.abs(inp.throttle) > 0 ? 1 : 0.3;
+      engLoad = inp.boosting ? 1 : (inp.throttle > 0 ? 0.7 : 0);
+      applyDrive(player, inp.throttle, inp.steer, inp.brake, inp.handbrake, inp.boosting);
+    } else {
+      playerBoosting = false;
+      applyDrive(player, 0, 0, true, false, false);
+    }
+  }
+  const cars = S.cars;
+  for (let i = 0; i < cars.length; i++) if (cars[i] !== player) updateAI(cars[i], dtSim);
+
+  const stepDt = S.mode === 'finished' ? dtSim * 0.32 : dtSim;
+  S.world.step(1 / 60, stepDt, Math.max(3, Math.ceil(stepDt * 60)));
+  flushCollisionCapture();
+
+  for (let i = 0; i < cars.length; i++) {
+    const c = cars[i];
+    syncCarMesh(c);
+    const vx = c.body.velocity.x, vz = c.body.velocity.z;
+    const hv = Math.sqrt(vx * vx + vz * vz);
+    c.speedMph = hv * 2.237;
+    updateDamageFx(c, dtSim, elapsed);
+    if (hv > 3 && c.vehicle.numWheelsOnGround > 0) {
+      c.dustAcc += dtSim * hv;
+      if (c.dustAcc > 3.2) {
+        c.dustAcc = 0;
+        frontVector(c, _fwd);
+        _wv.copy(c.group.position).addScaledVector(_fwd, -c.build.dims.wheelbase / 2);
+        _wv.y = 0.3;
+        spawnDust(_wv, -vx * 0.12, -vz * 0.12, 2);
+      }
+    }
+  }
+  updateDebrisInteractions(cars);
+  updateParticles(dtSim);
+  updateCrowd(elapsed);
+  checkEndConditions();
+
+  rig.update(dtSim, player, boosting);
+  if (!headless) {
+    tickDamageFlash(dtSim);
+    if (player) {
+      const lvl = Math.min(1, Math.abs(player.fwdSpeed) / 30) * 0.75 + throttleLvl * 0.45;
+      updateEngineSound(player.alive ? lvl : 0, player.alive ? throttleLvl : 0, engLoad);
+      const skidLvl = player.vehicle.sliding ? Math.min(1, (player.speedMph || 0) / 25) : 0;
+      updateSkid(skidLvl);
+    }
+    hudAcc += dtSim;
+    if (hudAcc > 0.09) { hudAcc = 0; updateHUD(); }
+    miniAcc += dtSim;
+    if (miniAcc > 0.13) { miniAcc = 0; drawMinimap(); }
+  }
+}
+
+// Synchronous fixed-stepping for RL agents: advances floor(seconds*60) steps
+// of exactly 1/60 s (clamped to >= 0 s, at most 1200 steps per call) by
+// calling stepGame(STEP_DT) in a loop, then returns snapshot(). Independent
+// of timeScale and of rAF: a whole call runs inside one synchronous JS turn,
+// so no rAF frame can interleave. In garage mode it is a no-op that returns
+// the current snapshot. The rAF loop still advances the sim between calls
+// (see README), so reproducible episodes run their stepping synchronously.
+function stepSim(seconds: number): SteelMoneySnapshot {
+  if (S.world && (S.mode === 'countdown' || S.mode === 'racing' || S.mode === 'finished')) {
+    const wanted = seconds > 0 ? Math.floor(seconds * 60) : 0;
+    const steps = Math.min(1200, wanted);
+    for (let i = 0; i < steps; i++) stepGame(STEP_DT);
+  }
+  return snapshot();
+}
 
 function animate() {
   requestAnimationFrame(animate);
@@ -196,81 +325,33 @@ function animate() {
 
   if (S.mode === 'garage') {
     rig.controls.update();
-    rotateShowcase(rawDt);
-    animateGarage(rawDt, elapsed);
-    if (lastScene !== garageScene) { lastScene = garageScene; post.setScene(garageScene); }
-    post.render(garageScene, camera);
+    if (!headless) {
+      rotateShowcase(rawDt);
+      animateGarage(rawDt, elapsed);
+      if (lastScene !== garageScene) { lastScene = garageScene; post.setScene(garageScene); }
+      post.render(garageScene, camera);
+    }
     return;
   }
 
-  if (S.world && (S.mode === 'countdown' || S.mode === 'racing' || S.mode === 'finished')) {
-    if (S.mode === 'countdown') updateCountdown(dt);
-    if (S.mode === 'racing') { S.raceTime += dt; S.raceTimer -= dt; }
-
-    let boosting = false, throttleLvl = 0, engLoad = 0;
-    const player = S.playerCar;
-    if (player) {
-      if (S.mode === 'countdown') {
-        playerBoosting = false;
-        applyDrive(player, 0, 0, true, false, false);
-        throttleLvl = keys.up ? 0.8 : 0.18;
-        engLoad = keys.up ? 0.85 : 0.15; // revving against the brake strains the engine
-      } else if (S.mode === 'racing') {
-        const inp = readPlayerInput(dt, player);
-        boosting = inp.boosting;
-        playerBoosting = inp.boosting;
-        throttleLvl = Math.abs(inp.throttle) > 0 ? 1 : 0.3;
-        engLoad = inp.boosting ? 1 : (inp.throttle > 0 ? 0.7 : 0);
-        applyDrive(player, inp.throttle, inp.steer, inp.brake, inp.handbrake, inp.boosting);
-      } else {
-        playerBoosting = false;
-        applyDrive(player, 0, 0, true, false, false);
-      }
-    }
-    const cars = S.cars;
-    for (let i = 0; i < cars.length; i++) if (cars[i] !== player) updateAI(cars[i], dt);
-
-    S.world.step(1 / 60, S.mode === 'finished' ? dt * 0.32 : dt, Math.max(3, Math.ceil(3 * timeScale)));
-    flushCollisionCapture();
-
-    for (let i = 0; i < cars.length; i++) {
-      const c = cars[i];
-      syncCarMesh(c);
-      const vx = c.body.velocity.x, vz = c.body.velocity.z;
-      const hv = Math.sqrt(vx * vx + vz * vz);
-      c.speedMph = hv * 2.237;
-      updateDamageFx(c, dt, elapsed);
-      if (hv > 3 && c.vehicle.numWheelsOnGround > 0) {
-        c.dustAcc += dt * hv;
-        if (c.dustAcc > 3.2) {
-          c.dustAcc = 0;
-          frontVector(c, _fwd);
-          _wv.copy(c.group.position).addScaledVector(_fwd, -c.build.dims.wheelbase / 2);
-          _wv.y = 0.3;
-          spawnDust(_wv, -vx * 0.12, -vz * 0.12, 2);
-        }
-      }
-    }
-    updateDebrisInteractions(cars);
-    updateParticles(dt);
-    updateCrowd(elapsed);
-    checkEndConditions();
-
-    rig.update(dt, player, boosting);
-    tickDamageFlash(dt);
-    if (player) {
-      const lvl = Math.min(1, Math.abs(player.fwdSpeed) / 30) * 0.75 + throttleLvl * 0.45;
-      updateEngineSound(player.alive ? lvl : 0, player.alive ? throttleLvl : 0, engLoad);
-      const skidLvl = player.vehicle.sliding ? Math.min(1, (player.speedMph || 0) / 25) : 0;
-      updateSkid(skidLvl);
-    }
-    hudAcc += dt;
-    if (hudAcc > 0.09) { hudAcc = 0; updateHUD(); }
-    miniAcc += dt;
-    if (miniAcc > 0.13) { miniAcc = 0; drawMinimap(); }
+  // Fixed-step accumulator: feed rawDt*timeScale in, stepGame(1/60) out. The
+  // per-frame cap (and dropping any remainder past it) preserves the old
+  // low-fps behaviour, where world.step ran at most ceil(3*timeScale)
+  // substeps per frame and the excess sim time was discarded. At 60 fps /
+  // timeScale 1 this is exactly one stepGame(1/60) per frame, as before.
+  simAcc += dt;
+  const cap = Math.max(3, Math.ceil(3 * timeScale));
+  let steps = 0;
+  while (simAcc >= STEP_DT && steps < cap) {
+    stepGame(STEP_DT);
+    simAcc -= STEP_DT;
+    steps++;
   }
-  if (lastScene !== arenaScene) { lastScene = arenaScene; post.setScene(arenaScene); }
-  post.render(arenaScene, camera);
+  if (simAcc >= STEP_DT) simAcc = 0;
+  if (!headless) {
+    if (lastScene !== arenaScene) { lastScene = arenaScene; post.setScene(arenaScene); }
+    post.render(arenaScene, camera);
+  }
 }
 window.__gameBooted = true;
 document.getElementById('loadFail')?.classList.add('hidden');
