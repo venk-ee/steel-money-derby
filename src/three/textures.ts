@@ -75,7 +75,7 @@ export const crowdTex = canvasTex(512,128,(g,w,h)=>{
 export const chainlinkTex = canvasTex(128,128,(g,w,h)=>{
   g.clearRect(0,0,w,h); g.strokeStyle='rgba(185,200,220,1)'; g.lineWidth=2.4;
   for(let i=-h;i<w+h;i+=10){ g.beginPath(); g.moveTo(i,0); g.lineTo(i+h,h); g.stroke(); g.beginPath(); g.moveTo(i+h,0); g.lineTo(i,h); g.stroke(); }
-},24,1); // repeatY 2 flattened diamonds 3:1 on the 110x3 fence plane (dotted rows); 1 keeps texel aspect near-square
+},24,3); // 8m fence plane: repeatY 3 keeps diamonds near-square on the 80m fences (repeatY 1 stretched them ~2.4:1 vertically, screenshot-verified)
 export const softCircleTex = canvasTex(64,64,(g,w,h)=>{
   const gr=g.createRadialGradient(32,32,2,32,32,30);
   gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(.5,'rgba(255,255,255,.45)'); gr.addColorStop(1,'rgba(255,255,255,0)');

@@ -132,11 +132,11 @@ export function buildArena(){
   const legE2=legE1.clone(); legE2.position.z=2.4; s.add(legE2);
 
   const fenceMat=new THREE.MeshBasicMaterial({map:chainlinkTex,alphaTest:.5,side:THREE.DoubleSide}); // .3 let mip-blended texels pass (bright perforated sheet); .5 keeps only wire cores, holes stay open
-  const postGeo=new THREE.CylinderGeometry(.07,.07,3.8,8);
+  const postGeo=new THREE.CylinderGeometry(.07,.07,8,8);
   function fence(w: number,x: number,z: number,ry: number){
-    const f=new THREE.Mesh(new THREE.PlaneGeometry(w,3),fenceMat);
-    f.position.set(x,2.2,z); f.rotation.y=ry; s.add(f);
-    for(let i=-w/2;i<=w/2;i+=8){ const post=new THREE.Mesh(postGeo,darkSteelMat); post.position.set(x+Math.cos(ry)*i,1.9,z-Math.sin(ry)*i); s.add(post); }
+    const f=new THREE.Mesh(new THREE.PlaneGeometry(w,8),fenceMat);
+    f.position.set(x,4.0,z); f.rotation.y=ry; s.add(f);
+    for(let i=-w/2;i<=w/2;i+=8){ const post=new THREE.Mesh(postGeo,darkSteelMat); post.position.set(x+Math.cos(ry)*i,4,z-Math.sin(ry)*i); s.add(post); }
   }
   fence(ARENA.hw*2+10,0,-ARENA.hd-4.5,0); fence(ARENA.hw*2+10,0,ARENA.hd+4.5,Math.PI);
   fence(ARENA.hd*2+10,-ARENA.hw-4.5,0,Math.PI/2); fence(ARENA.hd*2+10,ARENA.hw+4.5,0,-Math.PI/2);

@@ -65,13 +65,18 @@ Append a flag to the dev-server URL — presence is enough, and flags combine
     `{mode, raceTime, raceTimer, opponents, timeScale, carsAlive,
     nearestOpponent:{id,relPos:[x,z],dist,closingSpeed}|null, centerDist,
     headingToCenter, player:{id,alive,pos,vel,fwdSpeed,speedMph,gear,heading,damage,
+    panelDamage:{nose,hood,fenderFL,fenderFR,doorL,doorR,roof,rear,wheelFL,wheelFR,wheelRL,wheelRR}|null,
+    upY,wheelsOnGround,boosting,
     engineCond,tires,boost,points,kos,aliveCount}|null,
-    cars:[{id,isPlayer,alive,pos,vel,damage,points,kos,name}]}`.
-    Diff successive snapshots for e.g. damage dealt (no per-car dealt counter).
+    cars:[{id,isPlayer,alive,pos,vel,damage,panelDamage,upY,points,kos,name}]}`.
+    `panelDamage` is null until a car's first qualifying hit; `upY` is the y of the
+    car's rotated up vector (1 = upright, <0.25 = flipped); `boosting` is the player's
+    latest read input. Diff successive snapshots for e.g. damage dealt (no per-car dealt counter).
   - `setInput(action|null)` — action space `{throttle:-1..1, steer:-1..1,
     brake, handbrake, boosting}` (`Partial`, defined fields replace device
     input; `null` clears back to keyboard/gamepad/touch).
-  - `teleportPlayer(x, z, yaw?)` — move the player car (velocity zeroed).
+  - `teleportPlayer(x, z, yaw?)` — move the player car (velocity zeroed). Setup
+    utility only (staging a test), not part of episode dynamics or the agent action space.
   - `setTimeScale(x)` — clamp 0.1..8 (default 1); scales countdown/racing
     simulation and physics stepping; shown as `snapshot().timeScale`.
   - `reseed(n)` / `?seed=<int>` — mulberry32 `Math.random` stream (installed

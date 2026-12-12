@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { clamp, rand, V3 } from '../core/utils';
 import { ARENA } from '../core/parts';
 import { S } from '../core/state';
-import { applyDrive, frontVector, resetCarUpright } from '../physics/vehicles';
+import { applyDrive, frontVector } from '../physics/vehicles';
+import { killCar } from '../physics/damage';
 import type { Car } from '../core/types';
 const _lv = new THREE.Vector3(), _fv = new THREE.Vector3(), _desired = new THREE.Vector3(),
   _toT = new THREE.Vector3(), _tf = new THREE.Vector3(), _tr = new THREE.Vector3(),
@@ -65,8 +66,12 @@ export function updateAI(car: Car,dt: number): void {
   if(car.aiTimer<=0||!car.aiTarget||!car.aiTarget.alive){ car.aiTarget=pickAITarget(car); car.aiTimer=car.personality==='aggressor'?rand(.35,.9):rand(.7,1.8); }
   const t=car.aiTarget;
   const up=_upVec(car);
-  if(up.y<.25){ car.stuckT+=dt; if(car.stuckT>1.4){ resetCarUpright(car); } }
-  else car.stuckT=0; // reset so each flip episode starts a fresh timer
+  // Flipped = disabled: up.y<.25 sustained >2.5 sim-s kills the car. No scripted
+  // uprighting for AI (real physics only — flipping is a terminal outcome, and an
+  // RL agent never sees a hidden teleport). stuckT resets so each flip episode
+  // starts a fresh timer. Player R-key reset in main.ts is unaffected (explicit human action).
+  if(up.y<.25){ car.stuckT+=dt; if(car.stuckT>2.5){ killCar(car,null); } }
+  else car.stuckT=0;
   const pos=car.group.position;
   if(!t){
     _desired.set(0,0,0);
