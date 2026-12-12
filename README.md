@@ -65,21 +65,25 @@ Append a flag to the dev-server URL — presence is enough, and flags combine
     `{mode, raceTime, raceTimer, opponents, timeScale, carsAlive,
     nearestOpponent:{id,relPos:[x,z],dist,closingSpeed}|null, centerDist,
     headingToCenter, player:{id,alive,pos,vel,fwdSpeed,speedMph,gear,heading,damage,
+panelDamage:{nose,hood,fenderFL,fenderFR,doorL,doorR,roof,rear,wheelFL,wheelFR,wheelRL,wheelRR}|null,
+    upY,wheelsOnGround,boosting,
     engineCond,tires,boost,points,kos,aliveCount,reward:{total,dealt,taken,kos}}|null,
-    cars:[{id,isPlayer,alive,pos,vel,damage,points,kos,name}]}`.
-    `player.reward` is the dense RL reward channel (cumulative per car,
-    `getRewardState()` in `src/physics/damage.ts`): `dealt` sums actual victim
-    damage increases this car caused (delta of `victim.damage` around the hit,
-    clamped 0..100, so a killing blow only credits damage up to 100), `taken`
-    sums damage this car actually took (including wall hits with no attacker
+    cars:[{id,isPlayer,alive,pos,vel,damage,panelDamage,upY,points,kos,name}]}`.
+    `panelDamage` is null until a car's first qualifying hit; `upY` is the y of the
+    car's rotated up vector (1 = upright, <0.25 = flipped); `boosting` is the player's
+    latest read input. `player.reward` is the dense RL reward channel (cumulative per car,
+    `getRewardState()` in `src/physics/damage.ts`): `dealt` sums actual victim damage
+    increases this car caused (delta of `victim.damage` around the hit, clamped 0..100),
+    `taken` sums damage this car actually took (including wall hits with no attacker
     and debris damage), `kos` counts cars this car disabled, and
-    `total = dealt - taken + 25*kos`. Diff successive snapshots for a
-    per-step reward, or reward `total` directly. It is a pure observer —
-    human points, scrap and popups are unchanged.
+    `total = dealt - taken + 25*kos`. Diff successive snapshots for a per-step reward,
+    or reward `total` directly. It is a pure observer — human points, scrap and popups
+    are unchanged.
   - `setInput(action|null)` — action space `{throttle:-1..1, steer:-1..1,
     brake, handbrake, boosting}` (`Partial`, defined fields replace device
     input; `null` clears back to keyboard/gamepad/touch).
-  - `teleportPlayer(x, z, yaw?)` — move the player car (velocity zeroed).
+  - `teleportPlayer(x, z, yaw?)` — move the player car (velocity zeroed). Setup
+    utility only (staging a test), not part of episode dynamics or the agent action space.
   - `setTimeScale(x)` — clamp 0.1..8 (default 1); scales countdown/racing
     simulation and physics stepping; shown as `snapshot().timeScale`.
   - `reseed(n)` / `?seed=<int>` — mulberry32 `Math.random` stream (installed

@@ -1,7 +1,7 @@
 import { clamp } from '../core/utils';
 import { S } from '../core/state';
 import { ensureAudio } from '../audio/audioEngine';
-import type { Car, GameMode } from '../core/types';
+import type { Car, GameMode, PanelDamage } from '../core/types';
 
 
 export interface KeyState {
@@ -33,6 +33,8 @@ export interface SteelMoneySnapshotCar {
   pos: [number, number, number];
   vel: [number, number, number];
   damage: number;
+  panelDamage: PanelDamage | null;
+  upY: number;
   points: number;
   kos: number;
   name: string;
@@ -56,6 +58,10 @@ export interface SteelMoneySnapshotPlayer {
   gear: string;
   heading: number;
   damage: number;
+  panelDamage: PanelDamage | null;
+  upY: number;
+  wheelsOnGround: number;
+  boosting: boolean;
   engineCond: number;
   tires: number[];
   boost: number;
