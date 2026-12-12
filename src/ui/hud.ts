@@ -81,7 +81,7 @@ export function updateHUD(): void {
   el('scoreTxt')!.textContent=p.points.toLocaleString();
   const kosEl=el('kosTxt'); if(kosEl) kosEl.textContent=String(p.kos);
   const hn=el('hudCarName'); if(hn) hn.textContent=(p.cfg.name||'YOU')+' #'+(p.cfg.number||'');
-  el('scrapRunTxt')!.textContent='+'+Math.round(p.points*.8+p.kos*150).toLocaleString()+' scrap so far';
+  el('scrapRunTxt')!.textContent='+'+Math.round(p.points*.4+p.kos*200).toLocaleString()+' scrap so far'; // matches finishDerby payout (excl. placement bonus)
   el('speedTxt')!.textContent=String(Math.round(p.speedMph||0));
   el('gearTxt')!.textContent=p.alive?S.lastGear:'Wrecked';
   updateStandings();

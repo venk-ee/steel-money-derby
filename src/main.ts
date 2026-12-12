@@ -9,7 +9,7 @@ import { arenaScene } from './three/arenaScene';
 import { updateParticles, spawnDust } from './three/particles';
 import { updateCrowd } from './three/crowd';
 import { applyDrive, syncCarMesh, frontVector, resetCarUpright } from './physics/vehicles';
-import { updateDamageFx, updateDebrisInteractions } from './physics/damage';
+import { updateDamageFx, updateDebrisInteractions, getRewardState } from './physics/damage';
 import { flushCollisionCapture, getCaptureRecords } from './physics/collisionCapture';
 import { updateAI } from './game/ai';
 import { bindInput, readPlayerInput, resetInput, keys, setInputOverride } from './game/input';
@@ -86,6 +86,7 @@ function snapshot(): SteelMoneySnapshot {
   if (p && p.body) {
     const fwd = p.body.quaternion.vmult(new CANNON.Vec3(0, 0, -1)); // car front = -Z
     const px = p.body.position.x, pz = p.body.position.z;
+    const rew = getRewardState(p);
     player = {
       id: p.id,
       alive: p.alive,
@@ -102,6 +103,7 @@ function snapshot(): SteelMoneySnapshot {
       points: r3(p.points),
       kos: p.kos,
       aliveCount: carsAlive,
+      reward: { total: r3(rew.total), dealt: r3(rew.dealt), taken: r3(rew.taken), kos: rew.kos },
     };
     centerDist = r3(Math.hypot(px, pz));
     headingToCenter = r3(yawForDir(-px, -pz));

@@ -38,6 +38,14 @@ export interface SteelMoneySnapshotCar {
   name: string;
 }
 
+// Dense RL reward channel (cumulative; see damage.ts getRewardState).
+export interface SteelMoneySnapshotReward {
+  total: number;
+  dealt: number;
+  taken: number;
+  kos: number;
+}
+
 export interface SteelMoneySnapshotPlayer {
   id: number;
   alive: boolean;
@@ -54,6 +62,7 @@ export interface SteelMoneySnapshotPlayer {
   points: number;
   kos: number;
   aliveCount: number;
+  reward: SteelMoneySnapshotReward;
 }
 
 export interface SteelMoneySnapshotNearest {

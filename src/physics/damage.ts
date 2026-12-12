@@ -20,6 +20,21 @@ const wallHitAt=new Map<string,number>();
 const comboChains=new WeakMap<Car,{chain:number,lastAt:number}>();
 const airTimes=new WeakMap<Car,number>();
 const driftEpisodes=new WeakMap<Car,{duration:number,awarded:number}>();
+// Per-car cumulative RL reward accounting (pure observer: human points/scrap
+// unchanged). dealt = damage actually inflicted on victims, taken = damage
+// actually taken (incl. wall hits with no attacker and debris damage),
+// kosCredit credits the killer in killCar. WeakMap: new race = new Car objects.
+const rewardStates=new WeakMap<Car,{dealt:number,taken:number,kosCredit:number}>();
+function rewardState(car: Car): {dealt:number,taken:number,kosCredit:number}{
+  let s=rewardStates.get(car);
+  if(!s){ s={dealt:0,taken:0,kosCredit:0}; rewardStates.set(car,s); }
+  return s;
+}
+export function getRewardState(car: Car): {total:number,dealt:number,taken:number,kos:number}{
+  const s=rewardStates.get(car);
+  const dealt=s?s.dealt:0, taken=s?s.taken:0, kos=s?s.kosCredit:0;
+  return {total:dealt-taken+25*kos, dealt, taken, kos};
+}
 // Stereo pan from a world position relative to the player car's heading (close
 // enough for chase/orbit cameras, and damage.ts has no camera reference); 0
 // when there is no player car or the position coincides with it.
@@ -115,7 +130,10 @@ export function updateDebrisInteractions(cars: Car[]): void{
       const tireDmg=clamp(1.2+speed*.45,0,9)/(car.stats.tireDur||1);
       car.tires[bestI]=clamp(car.tires[bestI]-tireDmg,0,100);
       const bodyDmg=clamp(speed*.18,0,2.5);
+      const debrisDamageBefore=car.damage;
       car.damage=clamp(car.damage+bodyDmg,0,100);
+      const debrisDelta=clamp(car.damage-debrisDamageBefore,0,100);
+      if(debrisDelta>0) rewardState(car).taken+=debrisDelta;
       const prevPanels=car.panelDamage?{...car.panelDamage}:null;
       _vl.set(spots[bestI][0],0,spots[bestI][1]);
       applyPanelDamage(car,_vl,bodyDmg*2+1.5);
@@ -205,7 +223,13 @@ export function handleCollision(car: Car,e: CollideEventLike): void{
   const victimArmorF=clamp(1.18 - victim.stats.armor/170,.52,1.05);
   let dmg=Math.min(.4*impact**1.5,40)*mult*victimArmorF*(victim.stats.prot||1)*massF*(lastHitZone==='rear'?.85:1);
   if(!victim.alive) dmg*=.25;
+  const victimDamageBefore=victim.damage;
   victim.damage=clamp(victim.damage+dmg,0,100);
+  const dealtDelta=clamp(victim.damage-victimDamageBefore,0,100);
+  if(dealtDelta>0){
+    rewardState(victim).taken+=dealtDelta;
+    if(attacker) rewardState(attacker).dealt+=dealtDelta;
+  }
   victim.engineCond=clamp(victim.engineCond-dmg*(lastHitZone==='front'?1.25:lastHitZone==='rear'?.45:.55),0,100);
   const wb=victim.build.dims;
   let bestI=0,bestD=1e9;
@@ -263,6 +287,7 @@ export function killCar(car: Car,killer: Car | null): void{
   applyDamageVisual(car);
   const p=car.group.position.clone(); p.y+=.6;
   spawnSparks(p,killer&&killer.isPlayer?110:70,11); spawnDebris(p,16,7); spawnDust(p,0,0,10);
+  if(killer&&killer!==car) rewardState(killer).kosCredit+=1;
   if(killer&&killer!==car&&killer.alive){
     killer.kos++; killer.points+=500; killer.boost=clamp(killer.boost+35,0,100);
     if(killer.isPlayer){ showPopup('Knockout +500','Car disabled: '+car.name); playCheer(true); }
