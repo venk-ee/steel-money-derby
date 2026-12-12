@@ -47,8 +47,8 @@ export function initParticles(scene: THREE.Scene){
 // reseeding): the pools are module-global and otherwise outlive a derby —
 // airborne debris from the previous episode would land during the next
 // episode's countdown and draw Math.random (dust puffs) from its freshly
-// seeded stream. Zeroing lives here keeps episodes independent. The game
-// itself never calls this; live play is unchanged.
+// seeded stream. Zeroing lives here keeps episodes independent. Live play
+// never calls this; only seeded/training resets do.
 export function resetParticles(): void{
   for(const sys of [sparks,dust]){
     if(!sys) continue;
