@@ -1,11 +1,12 @@
+import * as THREE from 'three';
 import { S } from '../core/state';
 import { persist } from '../core/save';
-import { ensureAudio } from '../audio/audioEngine';
+import { ensureAudio, setSound, getAudioDebugState } from '../audio/audioEngine';
 import { getRewardState } from '../physics/damage';
+import { resetParticles } from '../three/particles';
 import { yawForDir } from '../physics/world';
 import type { PlayerInput, SteelMoneySnapshot } from '../game/input';
 import type { CarStateLike } from './vectorSpec';
-import type * as THREE from 'three';
 
 // The only agent file that reads or writes game internals (S, the save fields,
 // the debug surface on window.__steelMoney). Everything else uses these plain
@@ -141,6 +142,49 @@ export function restoreSave(): void {
   persist();
 }
 
+// Training episodes run muted (spec section 5): the impact-sound functions
+// early-return on !save.sound BEFORE any gate/rand draws, so no audio draw
+// can depend on wall-clock gate timing or sample-decode state. startDerby
+// re-applies setSound(save.sound), so the mute is applied AFTER startDerby
+// completes; the pre-training preference is remembered for live play.
+let trainingMuted = false;
+let liveSoundPref: boolean | null = null;
+
+function muteTrainingAudio(): void {
+  if (!trainingMuted) {
+    liveSoundPref = S.save.sound;
+    trainingMuted = true;
+  }
+  setSound(false);
+}
+
+// Restores live-play sound after training. With no argument it restores the
+// preference in effect before training muted it (the panel Start path);
+// an explicit boolean forces that state.
+export function setLiveSound(on?: boolean): void {
+  const target = on !== undefined ? on : (liveSoundPref !== null ? liveSoundPref : S.save.sound);
+  trainingMuted = false;
+  setSound(target);
+}
+
+// Caller precondition (spec section 5): true while async loads that draw
+// Math.random on completion are outstanding — decoded audio samples, and
+// GLB/texture loads tracked by THREE's DefaultLoadingManager (crowd/arena
+// loaders use the default manager). Wait for false before the first
+// trainReset of an episode sequence driven with yields between steps.
+export function loadsPending(): boolean {
+  const audio = getAudioDebugState();
+  const samplesPending = audio ? audio.samplesPending : false;
+  const lm = THREE.DefaultLoadingManager as unknown as {
+    isLoading?: () => boolean;
+    itemsLoaded?: number;
+    itemsTotal?: number;
+  };
+  const threePending = typeof lm.isLoading === 'function' ? lm.isLoading() : false;
+  const countsPending = (lm.itemsLoaded ?? 0) < (lm.itemsTotal ?? 0);
+  return samplesPending || threePending || countsPending;
+}
+
 // Replicates the game's resetEpisode sequencing (main.ts) with one change:
 // after each exit to the garage, the captured save is restored and
 // lastDamage is zeroed, so the spawn engine condition is 100 and no reward
@@ -172,5 +216,15 @@ export function resetTrainEpisode(seed?: number, opponents?: number): void {
     S.opponents = Math.max(0, Math.trunc(opponents));
   }
   S.save.lastDamage = 0;
+  // Episode hygiene (determinism): clear the cross-episode particle/debris
+  // pools and restart the sim-locked FX clock BEFORE startDerby, so debris
+  // left airborne by the previous episode cannot land during this episode's
+  // countdown and draw from its freshly seeded stream (proven root cause of
+  // the step-6 divergence), and smoke/fire/crowd phase starts at 0.
+  resetParticles();
+  dbg.resetSimClock();
   dbg.startDerby();
+  // AFTER startDerby (which re-applies setSound(save.sound)): mute training
+  // audio so every play* early-returns before gate/rand draws (spec §5).
+  muteTrainingAudio();
 }

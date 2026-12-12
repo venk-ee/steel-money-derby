@@ -43,6 +43,23 @@ export function initParticles(scene: THREE.Scene){
     debrisPool.push({mesh,vel:new THREE.Vector3(),ang:new THREE.Vector3(),life:0,base:new THREE.Vector3(1,1,1),squash:1,hit:false});
   }
 }
+// Episode hygiene for seeded/training resets (agent layer calls this before
+// reseeding): the pools are module-global and otherwise outlive a derby —
+// airborne debris from the previous episode would land during the next
+// episode's countdown and draw Math.random (dust puffs) from its freshly
+// seeded stream. Zeroing lives here keeps episodes independent. The game
+// itself never calls this; live play is unchanged.
+export function resetParticles(): void{
+  for(const sys of [sparks,dust]){
+    if(!sys) continue;
+    sys.life.fill(0);
+    for(let i=0;i<sys.n;i++) sys.pos[i*3+1]=-100;
+    sys.head=0;
+    sys.pts.geometry.attributes.position.needsUpdate=true;
+  }
+  for(const d of debrisPool){ d.life=0; d.hit=false; d.mesh.visible=false; }
+}
+
 export function spawnSparks(p: THREE.Vector3,count: number,power = 6){
   if(!sparks) return;
   for(let i=0;i<count;i++){

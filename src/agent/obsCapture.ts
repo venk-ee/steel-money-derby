@@ -14,6 +14,11 @@ export interface ObsCapture {
   capture(carId: number, width?: number, height?: number): CapturedFrame | null;
 }
 
+// Default capture size (spec section 3); single source for every consumer
+// (manifest defaults, agent player frame size, capture defaults below).
+export const DEFAULT_FRAME_W = 128;
+export const DEFAULT_FRAME_H = 96;
+
 function clampSize(v: number | undefined, fallback: number): number {
   if (v === undefined || !Number.isFinite(v)) return fallback;
   return Math.max(32, Math.min(320, Math.round(v)));
@@ -23,10 +28,10 @@ function clampSize(v: number | undefined, fallback: number): number {
 // target from the car's body pose (spec section 3). Sizes clamp to 32..320.
 export function createObsCapture(deps: { renderer: THREE.WebGLRenderer; adapter: PoseSource }): ObsCapture {
   const { renderer, adapter } = deps;
-  const camera = new THREE.PerspectiveCamera(62, 128 / 96, 0.3, 600);
+  const camera = new THREE.PerspectiveCamera(62, DEFAULT_FRAME_W / DEFAULT_FRAME_H, 0.3, 600);
   // Created eagerly so first-capture object creation cannot draw from a
   // freshly seeded episode stream mid-episode.
-  const rt = new THREE.WebGLRenderTarget(128, 96);
+  const rt = new THREE.WebGLRenderTarget(DEFAULT_FRAME_W, DEFAULT_FRAME_H);
   rt.texture.colorSpace = THREE.SRGBColorSpace;
   // One throwaway render now: shadow targets and shader programs are created
   // lazily on first render, and their creation draws from Math.random, which
@@ -36,13 +41,13 @@ export function createObsCapture(deps: { renderer: THREE.WebGLRenderer; adapter:
   renderer.setRenderTarget(null);
 
   return {
-    capture(carId: number, width = 128, height = 96): CapturedFrame | null {
+    capture(carId: number, width = DEFAULT_FRAME_W, height = DEFAULT_FRAME_H): CapturedFrame | null {
       if (adapter.mode() === 'garage') return null;
       const pose = adapter.getCarPose(carId);
       if (!pose) return null;
 
-      const w = clampSize(width, 128);
-      const h = clampSize(height, 96);
+      const w = clampSize(width, DEFAULT_FRAME_W);
+      const h = clampSize(height, DEFAULT_FRAME_H);
 
       const [px, py, pz] = pose.pos;
       const [qx, qy, qz, qw] = pose.quat;
@@ -87,11 +92,3 @@ export function createObsCapture(deps: { renderer: THREE.WebGLRenderer; adapter:
   };
 }
 
-export function frameToBase64(frame: CapturedFrame): string {
-  let out = '';
-  const chunk = 0x8000;
-  for (let i = 0; i < frame.data.length; i += chunk) {
-    out += String.fromCharCode(...frame.data.subarray(i, i + chunk));
-  }
-  return btoa(out);
-}

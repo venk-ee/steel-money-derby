@@ -2,6 +2,7 @@ import { canonicalToPlayerInput } from './api/driverApi';
 import type { CanonicalAction, Driver } from './api/driverApi';
 import { buildVector } from './vectorSpec';
 import type { CarStateLike } from './vectorSpec';
+import { DEFAULT_FRAME_H, DEFAULT_FRAME_W } from './obsCapture';
 import type { ObsCapture } from './obsCapture';
 import type { Car } from '../core/types';
 import type { PlayerInput } from '../game/input';
@@ -36,8 +37,8 @@ export class AgentPlayer {
   private running = false;
   private frameCount = 0;
   private busy = false;
-  private frameWidth = 128;
-  private frameHeight = 96;
+  private frameWidth = DEFAULT_FRAME_W;
+  private frameHeight = DEFAULT_FRAME_H;
 
   constructor(deps: { adapter: AgentPlayerAdapter; capture: ObsCapture }) {
     this.adapter = deps.adapter;

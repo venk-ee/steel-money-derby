@@ -47,6 +47,9 @@ export const VECTOR_FIELDS = [
 
 export type VectorFieldName = (typeof VECTOR_FIELDS)[number];
 
+// Single source for the observation width (spec section 4).
+export const VECTOR_DIM = VECTOR_FIELDS.length;
+
 export const VECTOR_INDEX = VECTOR_FIELDS.reduce<Record<string, number>>((acc, name, i) => {
   acc[name] = i;
   return acc;
@@ -64,7 +67,7 @@ function num(v: number): number {
 // Pure: builds the 46-float ego-frame vector (spec section 4).
 // Ego forward F is the flattened heading direction; fallback (0,-1).
 export function buildVector(carStates: readonly CarStateLike[], egoId: number, ctx: VectorCtx): number[] {
-  const out = new Array<number>(46).fill(0);
+  const out = new Array<number>(VECTOR_DIM).fill(0);
   const ego = carStates.find((c) => c.id === egoId);
   if (!ego) return out;
 

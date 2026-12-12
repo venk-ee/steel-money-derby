@@ -12,6 +12,7 @@ export interface AgentPanelHandlers {
 
 export interface AgentPanel {
   setStatus(text: string): void;
+  setInference(ms: number): void;
   setOverridden(overridden: boolean): void;
   setRunning(running: boolean): void;
   getPlayerDriver(): string;
@@ -105,6 +106,13 @@ export function mountAgentPanel(handlers: AgentPanelHandlers): AgentPanel {
   status.textContent = 'Idle.';
   root.appendChild(status);
 
+  // Dedicated last-inference readout: the status poll updates this element
+  // only, never clobbering the status line above.
+  const inference = document.createElement('div');
+  inference.style.cssText = 'font-size:11px;line-height:1.4;color:#9aa0a3;min-height:14px;';
+  inference.textContent = '';
+  root.appendChild(inference);
+
   document.body.appendChild(root);
 
   let running = false;
@@ -128,6 +136,9 @@ export function mountAgentPanel(handlers: AgentPanelHandlers): AgentPanel {
   return {
     setStatus(text: string): void {
       status.textContent = text;
+    },
+    setInference(ms: number): void {
+      inference.textContent = `Last inference: ${ms.toFixed(1)} ms.`;
     },
     setOverridden(overridden: boolean): void {
       resumeBtn.style.display = overridden ? 'block' : 'none';

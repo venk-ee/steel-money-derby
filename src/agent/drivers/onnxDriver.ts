@@ -1,15 +1,16 @@
+import { clampNum } from '../api/driverApi';
 import type { CanonicalAction, CarObs, Driver } from '../api/driverApi';
 import { cloneDefaultManifest } from '../api/manifest';
 import type { AgentManifest } from '../api/manifest';
+import { VECTOR_DIM } from '../vectorSpec';
 import type { InferenceSession, Tensor } from 'onnxruntime-web';
 
 type OrtModule = typeof import('onnxruntime-web');
 
+// Tied to the pinned npm dependency in package.json ("onnxruntime-web":
+// "1.31.1", exact — no caret): the WASM binaries below are served from the
+// matching-version CDN directory, so both must move together.
 const ORT_VERSION = '1.31.1';
-
-function clamp(v: number, lo: number, hi: number): number {
-  return Math.max(lo, Math.min(hi, v));
-}
 
 // ONNX driver (spec sections 6-7). The runtime is dynamic-imported here and
 // nowhere else, with its WASM binaries served from the matching-version
@@ -28,6 +29,9 @@ export class OnnxDriver implements Driver {
   }
 
   async load(model: ArrayBuffer, manifest: AgentManifest): Promise<void> {
+    if (manifest.action.type && manifest.action.type !== 'continuous') {
+      throw new Error(`Unsupported manifest action.type "${manifest.action.type}"; only "continuous" is implemented.`);
+    }
     const ort = await import('onnxruntime-web');
     ort.env.wasm.wasmPaths = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
     ort.env.wasm.numThreads = 1;
@@ -73,12 +77,15 @@ export class OnnxDriver implements Driver {
 
     const vectorName = m.inputs.vector;
     if (vectorName) {
-      const vec = new Float32Array(46);
-      for (let i = 0; i < Math.min(46, obs.vector.length); i++) {
+      // Prefer the observation's own length (buildVector always returns
+      // VECTOR_DIM); fall back to VECTOR_DIM for a degenerate empty vector.
+      const vecLen = obs.vector.length > 0 ? obs.vector.length : VECTOR_DIM;
+      const vec = new Float32Array(vecLen);
+      for (let i = 0; i < vecLen; i++) {
         const v = obs.vector[i];
         vec[i] = v !== undefined && Number.isFinite(v) ? v : 0;
       }
-      feeds[vectorName] = new this.ort.Tensor('float32', vec, [1, 46]);
+      feeds[vectorName] = new this.ort.Tensor('float32', vec, [1, vecLen]);
     }
 
     const t0 = performance.now();
@@ -114,8 +121,8 @@ export class OnnxDriver implements Driver {
     const boostThreshold = m.action.boostThreshold;
     const handbrakeThreshold = m.action.handbrakeThreshold ?? 0.5;
     return {
-      steer: clamp(steer, -1, 1),
-      throttle: clamp(throttle, -1, 1),
+      steer: clampNum(steer, -1, 1),
+      throttle: clampNum(throttle, -1, 1),
       boost: boost > boostThreshold ? 1 : 0,
       handbrake: handbrake > handbrakeThreshold ? 1 : 0,
     };

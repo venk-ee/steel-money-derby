@@ -1,10 +1,7 @@
+import { clampNum } from '../api/driverApi';
 import type { CanonicalAction, CarObs, Driver } from '../api/driverApi';
 import { VECTOR_INDEX } from '../vectorSpec';
 import type { VectorFieldName } from '../vectorSpec';
-
-function clamp(v: number, lo: number, hi: number): number {
-  return Math.max(lo, Math.min(hi, v));
-}
 
 // Heuristic driver (spec section 6): steer at the nearest opponent slot,
 // or at the arena centre when no opponent slot is present. Positive game
@@ -40,7 +37,7 @@ export class ScriptDriver implements Driver {
       fwd = field('centerFwd');
     }
 
-    const steer = clamp(-Math.atan2(right, fwd) * 1.4, -1, 1);
+    const steer = clampNum(-Math.atan2(right, fwd) * 1.4, -1, 1);
 
     let throttle = 1;
     if (this.reversePulse > 0) {

@@ -1,3 +1,5 @@
+import { DEFAULT_FRAME_H, DEFAULT_FRAME_W } from '../obsCapture';
+
 export interface AgentManifest {
   specVersion: number;
   inputs: { image?: string; vector?: string };
@@ -9,7 +11,7 @@ export interface AgentManifest {
 export const DEFAULT_MANIFEST: AgentManifest = {
   specVersion: 1,
   inputs: { image: 'image', vector: 'vector' },
-  image: { width: 128, height: 96, mean: [0, 0, 0], std: [255, 255, 255] },
+  image: { width: DEFAULT_FRAME_W, height: DEFAULT_FRAME_H, mean: [0, 0, 0], std: [255, 255, 255] },
   outputs: { action: 'action' },
   action: { type: 'continuous', layout: ['steer', 'throttle', 'boost'], boostThreshold: 0.5 },
 };

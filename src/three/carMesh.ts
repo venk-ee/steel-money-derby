@@ -672,6 +672,14 @@ export function deformCar(car: Car){
   if(!(depth>0)) return;
   const R=clamp(DENT_SPREAD_K*Math.sqrt(depth*dims.len),DENT_RADIUS_MIN_M,DENT_RADIUS_MAX_M);
   car.lastDentDepth=depth; car.lastDentRadius=R;
+  // Agent determinism seam: zero the visual body-feel pitch/roll around the
+  // world-transform reads below, so persistent dent offsets key off the
+  // physics body frame, not wall-clock feel state (feel differs between
+  // captured and capture:false training runs). Live dent placement shifts
+  // by at most the ±0.045 rad feel pose.
+  const bg=car.build.bodyG, feelX=bg.rotation.x, feelZ=bg.rotation.z;
+  bg.rotation.x=0; bg.rotation.z=0;
+  try{
   car.group.updateMatrixWorld(true);
   car.group.getWorldQuaternion(_qGroup);
   car.group.localToWorld(_impWorld.copy(car.lastImpactPoint));
@@ -711,6 +719,9 @@ export function deformCar(car: Car){
       if(++moved>=DENT_MAX_VERTS_PER_HIT) break;
     }
     if(touched){ pos.needsUpdate=true; geo.computeVertexNormals(); }
+  }
+  } finally {
+    bg.rotation.x=feelX; bg.rotation.z=feelZ;
   }
 }
 

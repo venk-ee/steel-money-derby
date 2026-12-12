@@ -31,7 +31,8 @@ export interface Driver {
   decide(obs: CarObs): CanonicalAction | null | Promise<CanonicalAction | null>;
 }
 
-function clamp01(v: number, lo: number, hi: number): number {
+// Shared clamp for every driver path (script, ONNX, training mapping).
+export function clampNum(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
@@ -42,8 +43,8 @@ function finiteOr(v: unknown, fallback: number): number {
 // Pure mapping from a canonical action to the game's PlayerInput.
 // A negative throttle at forward speed is the mechanical brake.
 export function canonicalToPlayerInput(action: CanonicalAction, fwdSpeed: number): PlayerInput {
-  const steer = clamp01(finiteOr(action.steer, 0), -1, 1);
-  const throttle = clamp01(finiteOr(action.throttle, 0), -1, 1);
+  const steer = clampNum(finiteOr(action.steer, 0), -1, 1);
+  const throttle = clampNum(finiteOr(action.throttle, 0), -1, 1);
   const boosting = finiteOr(action.boost, 0) > 0.5;
   const handbrake = finiteOr(action.handbrake, 0) > 0.5;
   if (throttle < -0.05 && fwdSpeed > 0.8) {

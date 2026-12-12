@@ -163,12 +163,32 @@ Semantics:
   steps (`dealt − taken + 25·kos` channel). `terminated` is true when the
   player car is dead or the race mode is `finished`.
 - Determinism: same seed + same action sequence driven synchronously through
-  these calls reproduces identical vectors and frames. Known accepted caveat:
-  in-page camera shake draws `Math.random` after hits (visual only, affects
-  later seeded draws, not physics); live rAF play is wall-clock dependent by
-  design, training must use these synchronous calls.
+  these calls reproduces identical vectors and frames. Live rAF play is
+  wall-clock dependent by design; training must use these synchronous calls.
+- Training episodes run muted: `trainReset` (via the adapter, after
+  `startDerby` completes) applies `setSound(false)`, so every impact-sound
+  function early-returns before its wall-clock gate and any `rand` draws.
+  This is a dedicated training page; starting live agent play from the panel
+  restores the sound preference in effect before training muted it
+  (`adapter.setLiveSound()`), and the game page is never touched.
+- Loads precondition: before the first `trainReset` of a sequence whose
+  steps are driven with yields between calls (separate evaluates, rAF-paced
+  loops), wait until `agentTest.loadsPending()` returns `false`. It reports
+  pending audio-sample decoding (`samplesPending`) and outstanding
+  `THREE.DefaultLoadingManager` loads (GLB/texture `onLoad` object creation
+  draws `Math.random` whenever loads finish). Fully synchronous stepping
+  cannot interleave those callbacks mid-episode, but the wait is cheap
+  belt-and-braces and is required whenever the caller yields.
+- Episode hygiene also clears the cross-episode particle/debris pools and
+  restarts the sim-locked FX clock at every reset (adapter calls
+  `resetParticles()` and the debug `resetSimClock()` before `startDerby`):
+  airborne debris from a previous episode would otherwise land during the
+  next countdown and draw from its freshly seeded stream. Smoke/fire/crowd
+  animation keys off accumulated sim time (not wall time) inside the race,
+  and camera-shake jitter is a deterministic sin of `S.raceTime`, so captured
+  frames reproduce exactly, including after damage.
 - Debug/test surface on the agent page only (not stable API):
-  `window.__steelMoney.agentTest = { adapter, capture, scriptDriver, onnxDriver, agentPlayer }`.
+  `window.__steelMoney.agentTest = { adapter, capture, scriptDriver, onnxDriver, agentPlayer, loadsPending }`.
 
 ## 6. Driver API (in-page)
 
@@ -219,11 +239,15 @@ interface Driver {
   `steer`/`throttle` are clamped to [-1,1]; `boost`/`handbrake` use their
   thresholds. Unknown layout names default to indices 0,1,2 = steer,
   throttle, boost.
-- Runtime: `onnxruntime-web` (pinned npm dependency), dynamic-imported only
-  inside `OnnxDriver.load`, WASM execution provider, `wasmPaths` = the
-  matching-version jsDelivr CDN directory (configurable), `numThreads: 1`
-  (no cross-origin-isolation requirement). Session creation is async; the
-  panel reports load errors and last inference time.
+- Runtime: `onnxruntime-web` pinned exactly (`1.31.1`, no caret, in
+  `package.json` and the lockfile), dynamic-imported only inside
+  `OnnxDriver.load`, WASM execution provider, `wasmPaths` = the
+  matching-version (`ORT_VERSION = '1.31.1'`, tied to the npm pin) jsDelivr
+  CDN directory (configurable), `numThreads: 1` (no cross-origin-isolation
+  requirement). Session creation is async; the panel reports load errors and
+  last inference time (in its own readout element, never overwriting the
+  status line). `OnnxDriver.load` rejects a manifest whose `action.type` is
+  present and not `"continuous"`.
 - No manifest file → built-in defaults above (image `image` 128×96, vector
   `vector`, output `action`, layout steer/throttle/boost).
 
@@ -234,7 +258,8 @@ game markup/CSS changes): player-seat driver select (Human / Script / ONNX),
 `.onnx` file input + optional manifest file input (drag-and-drop of the
 `.onnx` onto the page also loads it), Start/Stop agent, Resume-after-keyboard
 takeover, "agents also drive opponents" toggle, status line (model loaded,
-spec-version mismatch warning, last inference ms, override notice). Starting
+spec-version mismatch warning, override notice) plus a separate
+last-inference-ms readout element. Starting
 ONNX/script requires a race: if in garage, the panel prompts to start a derby
 (it does not auto-start gameplay for end users; the training API's reset is
 the programmatic path).
@@ -247,14 +272,35 @@ Only these game files change, and only additively:
    the debug object also on the agent page (section 1); add the optional
    external-driver hook (`setExternalDriverHook`, default `null`) consulted
    in the AI loop before `updateAI`, applying the returned `PlayerInput` via
-   `applyDrive`.
-2. `src/vite-env.d.ts` — type the added debug fields (`renderer`, hook
-   registration lives in `main.ts` exports).
+   `applyDrive`; sim-locked FX clock (`simElapsed` accumulated by `dtSim` in
+   `stepGame`, passed to `updateDamageFx`/`updateCrowd` instead of wall
+   `elapsed` — garage path untouched) with a `resetSimClock()` debug method;
+   `resetParticles()` + sim-clock reset in `resetEpisode` (section 5).
+2. `src/vite-env.d.ts` — type the added debug fields (`renderer`,
+   `resetSimClock`; hook registration lives in `main.ts` exports).
 3. `vite.config.ts` — second HTML input for `agent.html`.
-4. This document + a short README pointer.
+4. `src/game/cameraRig.ts` — chase-camera shake jitter is a deterministic
+   sin of `S.raceTime` instead of `Math.random` (same amplitude/decay;
+   visual only, section 5).
+5. `src/three/particles.ts` — exported `resetParticles()` episode-hygiene
+   helper (zeroes spark/dust/debris pool lives); called only from
+   `main.ts` `resetEpisode` and the agent adapter, never during live play.
+6. `src/three/carMesh.ts` (`deformCar`) and `src/physics/damage.ts`
+   (`checkDetachments`) — body-feel pitch/roll is zeroed around the
+   world-transform reads that place persistent dents and detachment debris,
+   so those placements key off the physics body frame, not wall-clock feel
+   state (this is what makes captured and `capture:false` episodes produce
+   identical frames; live placement shifts by at most the feel pose).
+7. `src/agent/gameAdapter.ts` (agent layer, not game core) — training-reset
+   sound muting after `startDerby` (`setSound(false)`, `setLiveSound()`
+   restore for panel Start) and the `loadsPending()` precondition helper
+   (section 5).
+8. This document + a short README pointer.
 
-No gameplay, physics, save, or UI behavior changes. With no hook registered
-and no agent page loaded, the game behaves exactly as before.
+`src/physics/vehicles.ts` is untouched. No gameplay, physics, save, or UI
+behavior changes in live play (the sim-locked FX clock and sin shake are
+visual-phase changes only). With no hook registered and no agent page
+loaded, the game behaves exactly as before.
 
 ## 10. Deferred (explicitly out of scope)
 
@@ -262,7 +308,5 @@ and no agent page loaded, the game behaves exactly as before.
   later; must reuse this contract unchanged).
 - Extracting a pure sim core for multi-env-per-process; multi-env means
   multiple browser processes, one agent page each.
-- Training-mode suppression of the camera-shake RNG draws (accepted caveat,
-  section 5).
 - Any link from the game page to the agent page (separation purity; revisit
   only on request).

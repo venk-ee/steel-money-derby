@@ -20,6 +20,7 @@ interface SteelMoneyDebug {
   resetEpisode: (seed?: number) => void;
   stepSim: (seconds: number) => SteelMoneySnapshot;
   setHeadless: (on: boolean) => void;
+  resetSimClock: () => void;
 }
 
 declare global {

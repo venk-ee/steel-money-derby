@@ -98,6 +98,8 @@ function handleStart(): void {
     return;
   }
   const kind = panel.getPlayerDriver();
+  // Live play restores sound (training episodes run muted, spec section 5).
+  adapterModule.setLiveSound();
   if (!applyDriverToSeat(pid, kind, true)) return;
   if (panel.opponentsEnabled()) assignOpponents(kind);
   else clearOpponentSeats();
@@ -156,7 +158,7 @@ if (!dbg || !dbg.renderer) {
 
   const record = dbg as unknown as Record<string, unknown>;
   registerTrainingApi(record, { adapter: adapterModule, capture });
-  record.agentTest = { adapter: adapterModule, capture, scriptDriver, onnxDriver, agentPlayer };
+  record.agentTest = { adapter: adapterModule, capture, scriptDriver, onnxDriver, agentPlayer, loadsPending: adapterModule.loadsPending };
 
   setExternalDriverHook((car) => (agentPlayer ? agentPlayer.hookFn(car) : null));
 
@@ -171,7 +173,7 @@ if (!dbg || !dbg.renderer) {
 
   window.setInterval(() => {
     if (agentPlayer?.isRunning() && onnxDriver.isLoaded() && panel?.getPlayerDriver() === 'onnx') {
-      panel.setStatus(`Model loaded. Last inference: ${onnxDriver.lastInferenceMs.toFixed(1)} ms.`);
+      panel.setInference(onnxDriver.lastInferenceMs);
     }
   }, 1000);
 }

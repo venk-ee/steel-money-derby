@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "cannon-es": "0.20.0",
-    "onnxruntime-web": "^1.31.1",
+    "onnxruntime-web": "1.31.1",
     "three": "0.160.0"
   },
   "devDependencies": {

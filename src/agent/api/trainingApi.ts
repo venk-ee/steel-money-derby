@@ -2,7 +2,6 @@ import { canonicalToPlayerInput, normalizeAction } from './driverApi';
 import type { CanonicalAction, CapturedFrame } from './driverApi';
 import { OBS_SPEC_VERSION, buildVector } from '../vectorSpec';
 import type { CarStateLike } from '../vectorSpec';
-import { frameToBase64 } from '../obsCapture';
 import type { PlayerInput, SteelMoneySnapshot } from '../../game/input';
 import type { ObsCapture } from '../obsCapture';
 
@@ -54,6 +53,16 @@ export interface TrainingDeps {
 }
 
 const STEP = 1 / 60;
+
+// base64 of frame.data for JSON/CDP transports (this API's only caller).
+function frameToBase64(frame: CapturedFrame): string {
+  let out = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < frame.data.length; i += chunk) {
+    out += String.fromCharCode(...frame.data.subarray(i, i + chunk));
+  }
+  return btoa(out);
+}
 type CaptureOpt = { width?: number; height?: number } | false | undefined;
 
 export function registerTrainingApi(target: Record<string, unknown>, deps: TrainingDeps): void {
