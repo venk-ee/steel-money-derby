@@ -5,6 +5,7 @@ import { save, persist } from '../core/save';
 import { S } from '../core/state';
 import { createWorld, yawForDir } from '../physics/world';
 import { createPhysicsCar } from '../physics/vehicles';
+import { getStylePoints } from '../physics/damage';
 import { arenaScene } from '../three/arenaScene';
 import { disposeObject } from '../three/meshKit';
 import { refreshShowcase } from '../three/garageScene';
@@ -69,6 +70,7 @@ export function startDerby(): void {
   const R=S.opponents<=5?15:20;
   const pSpawn={x:0,z:R};
   S.playerCar=createPhysicsCar({...S.cfg,name:(S.cfg.name||'YOU').toUpperCase()},true,pSpawn,yawForDir(0,-1));
+  if(save.lastDamage>0) S.playerCar.engineCond=100-Math.min(15,save.lastDamage*.15);
   S.cars.push(S.playerCar);
   const pers=[...AI_PERSONALITIES];
   for(let i=0;i<S.opponents;i++){
@@ -111,7 +113,7 @@ export function finishDerby(reason: string): void {
   const place=ranking.indexOf(S.playerCar)+1;
   const winner=ranking[0];
   const bonus=place===1?500:(place<=3?200:50);
-  const scrapEarned=Math.round(S.playerCar.points*.4)+S.playerCar.kos*200+bonus;
+  const scrapEarned=Math.round(Math.max(0,S.playerCar.points-getStylePoints(S.playerCar))*.4)+S.playerCar.kos*200+bonus;
   save.lastDamage=Math.round(S.playerCar.damage);
   save.scrap+=scrapEarned;
   save.best=Math.max(save.best||0,S.playerCar.points);

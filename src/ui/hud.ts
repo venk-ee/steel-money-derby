@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { $, clamp } from '../core/utils';
 import { ARENA } from '../core/parts';
 import { S } from '../core/state';
+import { getStylePoints } from '../physics/damage';
 import type { Car } from '../core/types';
 let dmgFlashVal = 0; let toastTimer: ReturnType<typeof setTimeout> | undefined; let standingsSig = '';
 // HUD roots are static after parse, so cache after first lookup instead of getElementById per tick.
@@ -81,7 +82,7 @@ export function updateHUD(): void {
   el('scoreTxt')!.textContent=p.points.toLocaleString();
   const kosEl=el('kosTxt'); if(kosEl) kosEl.textContent=String(p.kos);
   const hn=el('hudCarName'); if(hn) hn.textContent=(p.cfg.name||'YOU')+' #'+(p.cfg.number||'');
-  el('scrapRunTxt')!.textContent='+'+Math.round(p.points*.4+p.kos*200).toLocaleString()+' scrap so far'; // matches finishDerby payout (excl. placement bonus)
+  el('scrapRunTxt')!.textContent='+'+Math.round(Math.max(0,p.points-getStylePoints(p))*.4+p.kos*200).toLocaleString()+' scrap so far'; // matches finishDerby payout (excl. placement bonus; style pts mint no scrap)
   el('speedTxt')!.textContent=String(Math.round(p.speedMph||0));
   el('gearTxt')!.textContent=p.alive?S.lastGear:'Wrecked';
   updateStandings();

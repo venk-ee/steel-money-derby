@@ -166,7 +166,7 @@ export function updateStatsPanel(): void {
   else{
     btn.textContent=`Repair — ${cost} scrap`;
     btn.disabled=save.scrap<cost;
-    $('repairHint')!.textContent=save.scrap<cost?'Not enough scrap. Earn more in the ring.':`Last race left the car at ${cond}%. Repair before the next race.`;
+    $('repairHint')!.textContent=save.scrap<cost?'Not enough scrap. Earn more in the ring.':`Last race left the car at ${cond}%. Unrepaired: next race starts at reduced power. Repair to restore.`;
   }
   $('scrapAmt')!.textContent=save.scrap.toLocaleString();
   refreshBuildSummary();
