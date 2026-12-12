@@ -58,7 +58,8 @@ export function buildGarage(){
   mkWall(12,10,.4,-12,5,16); mkWall(12,10,.4,12,5,16); mkWall(12,3.4,.4,0,8.3,16);
   const ceil=new THREE.Mesh(new THREE.PlaneGeometry(36,34),std(0x14181f,.95,.1));
   ceil.rotation.x=Math.PI/2; ceil.position.set(0,10,1); s.add(ceil);
-  for(let i=-3;i<=3;i++) box(33,.35,.3,darkSteelMat,0,9.4,i*4+1,s);
+  // Joists flush to ceiling (top y=10) and embedded in both side walls (ends ±16.5 vs inner faces ±15.8).
+  for(let i=-3;i<=3;i++) box(33,.5,.3,darkSteelMat,0,9.75,i*4+1,s);
 
   const door=new THREE.Mesh(new THREE.BoxGeometry(12,6.6,.25),new THREE.MeshStandardMaterial({map:rollupTex,roughness:.6,metalness:.4}));
   door.position.set(0,3.3,15.8); door.receiveShadow=true; s.add(door);
@@ -66,20 +67,32 @@ export function buildGarage(){
   doorGlow.position.set(0,.09,15.65); doorGlow.rotation.y=Math.PI; s.add(doorGlow);
 
   const winMat=std(0x1d2f42,.2,.6,{emissive:0x39597a,emissiveIntensity:.16}); // dim night glass, not floating blue slabs
-  [-11,-5.5,5.5,11].forEach(x=>box(4.2,1.8,.08,winMat,x,7.6,-13.75,s));
+  const winFrameMat=std(0x232b36,.5,.6);
+  // Framed windows set into the back wall (inner face z=-13.8), flanking the sign board
+  // (ends ±5.62): inner pair moved outboard to ±7.6 and down to y=6.9 so glass never covers the neon.
+  [-12.4,-7.6,7.6,12.4].forEach(x=>{
+    box(3.7,1.9,.05,winFrameMat,x,6.9,-13.775,s); // frame plate flush/embedded in wall face, border shows around glass
+    box(3.4,1.6,.05,winMat,x,6.9,-13.75,s);
+    box(.09,1.6,.05,winFrameMat,x,6.9,-13.705,s); // mullions proud of the glass
+    box(3.4,.09,.05,winFrameMat,x,6.9,-13.705,s);
+    box(3.9,.1,.16,winFrameMat,x,5.9,-13.72,s); // sill, back embedded in wall
+  });
+  box(11.24,2.99,.06,std(0x11151c,.7,.4),0,6.4,-13.77,s); // neon sign board flush to wall face
   const neonMat=new THREE.MeshBasicMaterial({map:neonTex,transparent:true,side:THREE.DoubleSide});
   const neon=new THREE.Mesh(new THREE.PlaneGeometry(11,2.75),neonMat);
   neon.position.set(0,6.4,-13.72); s.add(neon); garageRefs.neonMat=neonMat;
 
   const posters: [THREE.CanvasTexture, number, number, number, number][]=[
-    [posterTex('DERBY NIGHT','SATURDAYS • STEEL MONEY','#7f1d1d','#ffe9c4'),-15.72,3.6,-6,Math.PI/2],
-    [posterTex('BIG BLOCKS ONLY','NO REPLACEMENT FOR DISPLACEMENT','#173a5e','#bfe3ff'),-15.72,3.6,5,Math.PI/2],
-    [posterTex('HIT HARD','DRIVE HOME ON THE TRAILER','#14532d','#d1fae5'),15.72,3.6,-4,-Math.PI/2],
-    [posterTex('SAFETY THIRD','WEAR A HELMET, WHY NOT','#713f12','#fde68a'),15.72,3.6,7,-Math.PI/2],
+    [posterTex('DERBY NIGHT','SATURDAYS • STEEL MONEY','#7f1d1d','#ffe9c4'),-15.74,3.6,-6,Math.PI/2],
+    [posterTex('BIG BLOCKS ONLY','NO REPLACEMENT FOR DISPLACEMENT','#173a5e','#bfe3ff'),-15.74,3.6,5,Math.PI/2],
+    [posterTex('HIT HARD','DRIVE HOME ON THE TRAILER','#14532d','#d1fae5'),15.74,3.6,-4,-Math.PI/2],
+    [posterTex('SAFETY THIRD','WEAR A HELMET, WHY NOT','#713f12','#fde68a'),15.74,3.6,7,-Math.PI/2],
   ];
   posters.forEach(([tex,x,y,z,ry])=>{
-    const p=new THREE.Mesh(new THREE.PlaneGeometry(1.9,2.5),new THREE.MeshStandardMaterial({map:tex,roughness:.9}));
-    p.position.set(x,y,z); p.rotation.y=ry; s.add(p);
+    // Backing board flush to the side wall (inner face ±15.8); poster plane .06 off the wall, .02 proud of its board.
+    box(.04,2.62,2.02,std(0x1c2129,.8,.3),x+Math.sign(x)*.04,y,z,s);
+    const p=new THREE.Mesh(new THREE.PlaneGeometry(1.9,2.5),new THREE.MeshStandardMaterial({map:tex,roughness:.9,side:THREE.DoubleSide}));
+    p.position.set(x,y,z); p.rotation.y=ry; p.receiveShadow=true; s.add(p);
   });
 
   turntable=garageRefs.turntable=new THREE.Group(); s.add(turntable);
@@ -100,8 +113,8 @@ export function buildGarage(){
   const sr=seededRand(99);
   for(let lvl=0;lvl<4;lvl++) for(let i=0;i<11;i++){
     const x=-2.7+i*.54+sr()*.15, y=.72+lvl*1.05;
-    if(sr()>.72){ box(.4,.5,.45,std([0x8a6b42,0x5b6b82,0x713f12][Math.floor(sr()*3)],.8,.1),x,y+.2,0,shelfG); }
-    else { const can=new THREE.Mesh(new THREE.CylinderGeometry(.11,.11,.34,10),std(canCols[Math.floor(sr()*5)],.4,.6)); can.position.set(x,y+.14,0); can.castShadow=true; shelfG.add(can); }
+    if(sr()>.72){ box(.4,.5,.45,std([0x8a6b42,0x5b6b82,0x713f12][Math.floor(sr()*3)],.8,.1),x,y+.175,0,shelfG); }
+    else { const can=new THREE.Mesh(new THREE.CylinderGeometry(.11,.11,.34,10),std(canCols[Math.floor(sr()*5)],.4,.6)); can.position.set(x,y+.095,0); can.castShadow=true; shelfG.add(can); }
   }
 
   box(2.2,1.5,.9,std(0xb91c1c,.4,.5),9.5,.75,-12.6,s);
@@ -109,7 +122,7 @@ export function buildGarage(){
   box(3.6,.14,1.1,std(0x6b4a2a,.75,.15),5.2,.95,-13.1,s);
   [[-1.6,-.4],[1.6,-.4],[-1.6,.4],[1.6,.4]].forEach(([x,z])=>box(.12,.9,.12,darkSteelMat,5.2+x,.45,-13.1+z,s));
   box(.8,.35,.5,darkSteelMat,4.4,1.2,-13.1,s);
-  box(.9,.6,.6,std(0x3a4552,.5,.7),6.3,1.35,-13.1,s);
+  box(.9,.6,.6,std(0x3a4552,.5,.7),6.3,1.32,-13.1,s); // bottom rests on the bench top (y=1.02)
   [-.22,.22].forEach(x=>box(.24,.2,.66,steelMat,6.3+x,1.72,-13.1,s));
 
   function tireStack(x: number,z: number,n: number){
@@ -134,15 +147,15 @@ export function buildGarage(){
     band.position.set(x,.42,z); s.add(band);
     box(.55,.05,.55,std(0xd1540f,.7,.05),x,.025,z,s);
   });
-  const spareBumper=box(1.9,.28,.2,darkSteelMat,-14.8,.7,-2,s); spareBumper.rotation.z=.06;
-  const spareHood=box(1.5,.08,1.3,std(0x7f1d1d,.45,.35),-14.7,1.1,-.2,s); spareHood.rotation.z=.5; spareHood.rotation.x=.15;
-  box(1.1,.09,.5,std(0xdc2626,.5,.3),-4.2,.06,3.4,s).rotation.y=.6;
+  box(.2,.28,1.9,darkSteelMat,-15.72,.7,-2,s); // spare bumper hung flush on the left wall (inner face x=-15.8)
+  const spareHood=box(.08,1.3,1.5,std(0x7f1d1d,.45,.35),-15.62,.66,-.2,s); spareHood.rotation.z=.18; // hood panel leaning on the left wall: bottom edge on the floor, top edge against the wall
+  box(1.1,.09,.5,std(0xdc2626,.5,.3),-4.2,.045,3.4,s).rotation.y=.6;
   box(.6,.28,.3,std(0x2563eb,.45,.5),3.8,.14,4.6,s).rotation.y=-.4;
 
   garageRefs.lamps=[]; garageRefs.shafts=[];
   [-6,0,6].forEach(z=>{
     const lg=new THREE.Group(); lg.position.set(0,9.6,z-1); s.add(lg);
-    const cord=new THREE.Mesh(new THREE.CylinderGeometry(.02,.02,2.2,6),darkSteelMat); cord.position.y=-1.1; lg.add(cord);
+    const cord=new THREE.Mesh(new THREE.CylinderGeometry(.02,.02,2.9,6),darkSteelMat); cord.position.y=-1.05; lg.add(cord); // top reaches the ceiling (group y9.6 + .4 = 10)
     const shade=new THREE.Mesh(new THREE.ConeGeometry(.55,.45,18,1,true),std(0x1f5130,.4,.6,{side:THREE.DoubleSide}));
     shade.position.y=-2.3; lg.add(shade);
     const bulb=new THREE.Mesh(new THREE.SphereGeometry(.11,10,8),new THREE.MeshBasicMaterial({color:0xffd9a0}));
@@ -157,6 +170,8 @@ export function buildGarage(){
 
   const fan=new THREE.Group(); fan.position.set(-15.7,6.4,10); fan.rotation.y=Math.PI/2; s.add(fan);
   const fr=new THREE.Mesh(new THREE.TorusGeometry(.85,.06,8,24),darkSteelMat); fan.add(fr);
+  const fanPlate=new THREE.Mesh(new THREE.CylinderGeometry(.98,.98,.05,24),darkSteelMat); fanPlate.rotation.x=Math.PI/2; fanPlate.position.z=-.06; fan.add(fanPlate); // mounting plate embedded in the left wall face
+  const fanHub=new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,.4,12),darkSteelMat); fanHub.rotation.x=Math.PI/2; fanHub.position.z=-.02; fan.add(fanHub); // hub shaft runs from the plate into the blade centre
   const blades=new THREE.Group(); fan.add(blades);
   for(let i=0;i<3;i++){ const bl=box(.24,1.35,.03,std(0x9aa5b5,.4,.7),0,0,0,blades); bl.rotation.z=i*Math.PI*2/3; }
   blades.children.forEach(bl=>{ (bl as THREE.Mesh).geometry.translate(0,.34,0); });
