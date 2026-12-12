@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CarConfig } from '../core/types';
 import { rand, seededRand } from '../core/utils';
-import { ARENA, RAMP } from '../core/parts';
+import { ARENA, RAMP, PILE_SPOTS, TIRE_SPOTS } from '../core/parts';
 import { std, darkSteelMat, steelMat, box } from './meshKit';
 import { mudTex, chainlinkTex, crowdTex, bannerTex, canvasTex } from './textures';
 import { buildCarMesh } from './carMesh';
@@ -98,8 +98,9 @@ export function buildArena(){
     p.scale.y=.55; p.receiveShadow=true; s.add(p);
   }
   const pileMat=std(0x4a3520,1,.02);
-  for(let i=0;i<7;i++){
-    let pileGeo: THREE.BufferGeometry=new THREE.IcosahedronGeometry(rand(1,2.2),2); // widened: mergeVertices below returns plain BufferGeometry
+  for(let i=0;i<PILE_SPOTS.length;i++){
+    const spot=PILE_SPOTS[i]!;
+    let pileGeo: THREE.BufferGeometry=new THREE.IcosahedronGeometry(spot.r,2); // widened: mergeVertices below returns plain BufferGeometry
     const pp=pileGeo.attributes.position, vs=new THREE.Vector3();
     // Hash noise on position (not per-vertex index) so polyhedron's duplicated verts displace together — no torn faces.
     for(let k=0;k<pp.count;k++){ vs.set(pp.getX(k),pp.getY(k),pp.getZ(k));
@@ -108,8 +109,8 @@ export function buildArena(){
     pileGeo=mergeVertices(pileGeo); // weld duplicated verts (hash above displaces coincident verts identically, so merge is safe) for smooth shading
     pileGeo.computeVertexNormals();
     const pile=new THREE.Mesh(pileGeo,pileMat);
-    pile.scale.y=.45+seededRand(900+i*7)()*.15;
-    pile.position.set(rand(-ARENA.hw+5,ARENA.hw-5),.05,rand(-ARENA.hd+4,ARENA.hd-4));
+    pile.scale.y=spot.scaleY;
+    pile.position.set(spot.x,.05,spot.z);
     pile.castShadow=pile.receiveShadow=true; s.add(pile);
   }
   // .85-deep segments: centre offset .43 puts inner faces on the physics walls (±hw/±hd).
@@ -147,15 +148,14 @@ export function buildArena(){
       if((m as THREE.MeshStandardMaterial)?.isMeshStandardMaterial) (m as THREE.MeshStandardMaterial).envMapIntensity=.35;
   });
   // Web Wheels Stack replaces the procedural corner stacks; tori return only if it fails (silent fallback).
-  const tireSpots=[[-ARENA.hw+2.5,-ARENA.hd+2.5],[ARENA.hw-2.5,-ARENA.hd+2.5],[-ARENA.hw+2.5,ARENA.hd-2.5],[ARENA.hw-2.5,ARENA.hd-2.5],[0,-ARENA.hd+2.5]];
   const stackRand=seededRand(7);
   new GLTFLoader().load('assets/web/props/a6ce9805-6de2-48e9-b435-69677938e011.glb', gltf=>{
-    for(const [x,z] of tireSpots){
+    for(const {x,z} of TIRE_SPOTS){
       const c=gltf.scene.clone(true); // node scale x100 is inside the file; x1.7 gives ~1.1m wide / 1.0m tall
       c.position.set(x,0,z); c.rotation.y=stackRand()*Math.PI*2; c.scale.setScalar(1.7);
       tuneWebProp(c); s.add(c);
     }
-  }, undefined, ()=>{ for(const [x,z] of tireSpots) tireStack(x,z,3); });
+  }, undefined, ()=>{ for(const {x,z} of TIRE_SPOTS) tireStack(x,z,3); });
 
   const rampG=new THREE.Group(); rampG.position.set(...(RAMP.pos as [number, number, number])); rampG.rotation.z=RAMP.angle; s.add(rampG);
   box(RAMP.half[0]*2,.14,RAMP.half[2]*2,std(0x5b4a33,.8,.2),0,0,0,rampG);
