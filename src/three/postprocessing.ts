@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
@@ -14,7 +13,7 @@ export interface PostStack {
 
 // Grade pass: filmic teal/orange split-tone, gentle S-curve, grain, vignette.
 // Operates in linear HDR (before OutputPass applies ACES tone mapping + sRGB),
-// so the S-curve preserves values above 1.0 (bloom/lights) untouched.
+// so the S-curve preserves values above 1.0 (bright lights) untouched.
 const GradeShader = {
   uniforms: {
     tDiffuse: { value: null },
@@ -91,11 +90,8 @@ export function createPostStack(renderer: THREE.WebGLRenderer, { enabled = true 
   const renderPass = new RenderPass(null as unknown as THREE.Scene, null as unknown as THREE.Camera);
   composer.addPass(renderPass);
 
-  // Threshold 1.0 (was .82): BEFORE screenshots showed bright diffuse (spot pools, gold paint,
-  // garage floor lines) crossing .82 and blooming into a transient white blob in arena view.
-  // Lamp heads (HDR ~2.2) and neon cores still exceed 1.0, so intentional glow survives.
-  const bloomPass = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.30, 0.55, 1.0);
-  composer.addPass(bloomPass);
+  // No bloom pass: UnrealBloomPass intermittently produced single-frame black rectangles
+  // covering part of the canvas on real GPUs (screen-recording evidence). Grade + output stay.
 
   const gradePass = new ShaderPass(GradeShader);
   composer.addPass(gradePass);
@@ -112,7 +108,7 @@ export function createPostStack(renderer: THREE.WebGLRenderer, { enabled = true 
   }
 
   function setSize(w: number, h: number) {
-    composer.setSize(w, h); // propagates to bloom via composer
+    composer.setSize(w, h); // propagates to passes via composer
   }
 
   function setPixelRatio(pr: number) {

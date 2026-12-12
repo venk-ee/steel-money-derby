@@ -202,7 +202,7 @@ export function buildArena(){
   initTracksideCrowd(s);
 
   const lampMat=new THREE.MeshBasicMaterial({color:0xfff2cf});
-  lampMat.color.setRGB(2.2,2.0,1.7); // HDR >1: heads bloom slightly under post instead of flat white rectangles
+  lampMat.color.setRGB(2.2,2.0,1.7); // HDR >1: heads stay bright white through tone mapping
   [[-(ARENA.hw+8),-(ARENA.hd+7)],[ARENA.hw+8,-(ARENA.hd+7)],[-(ARENA.hw+8),ARENA.hd+7],[ARENA.hw+8,ARENA.hd+7]].forEach(([x,z])=>{
     const g=new THREE.Group(); g.position.set(x,0,z); s.add(g);
     const pole=new THREE.Mesh(new THREE.CylinderGeometry(.22,.3,13,10),darkSteelMat); pole.position.y=6.5; pole.castShadow=true; g.add(pole);
