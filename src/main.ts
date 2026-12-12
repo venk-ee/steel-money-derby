@@ -16,7 +16,7 @@ import { bindInput, readPlayerInput, resetInput, keys, setInputOverride } from '
 import type { PlayerInput, SteelMoneySnapshot } from './game/input';
 import { clamp, reseedRandom } from './core/utils';
 import { yawForDir } from './physics/world';
-import type { PanelDamage } from './core/types';
+import type { Car, PanelDamage } from './core/types';
 import { createCameraRig } from './game/cameraRig';
 import { initRace, startDerby, exitToGarage, updateCountdown, checkEndConditions } from './game/race';
 import { populateOptions, refreshSelections, buildStatBars, updateStatsPanel, wireGarageUI, bindBuilderTabs, bindRandomBuild, bindPanelToggle } from './ui/builder';
@@ -190,6 +190,11 @@ function setHeadless(on: boolean) {
 function reseed(n: number) {
   if (Number.isFinite(n)) reseedRandom(Math.trunc(n));
 }
+// Optional external driver for opponent cars (agent page only; null = built-in AI).
+let externalDriverHook: ((car: Car) => PlayerInput | null) | null = null;
+export function setExternalDriverHook(fn: ((car: Car) => PlayerInput | null) | null): void {
+  externalDriverHook = fn;
+}
 let episodeWarmed = false;
 function resetEpisode(seed?: number) {
   setInputOverride(null);
@@ -215,8 +220,9 @@ function resetEpisode(seed?: number) {
   S.carIdSeq = 0;
   startDerby();
 }
-if (S.debug || headless) {
-  window.__steelMoney = { S, startDerby, exitToGarage, crashRecords: getCaptureRecords, audioState: getAudioDebugState, snapshot, setInput, teleportPlayer, setTimeScale, reseed, resetEpisode, stepSim, setHeadless };
+const onAgentPage = typeof location !== 'undefined' && location.pathname.endsWith('agent.html');
+if (S.debug || headless || onAgentPage) {
+  window.__steelMoney = { S, renderer, startDerby, exitToGarage, crashRecords: getCaptureRecords, audioState: getAudioDebugState, snapshot, setInput, teleportPlayer, setTimeScale, reseed, resetEpisode, stepSim, setHeadless };
   ensureAudio(); // debug/headless only: start audio + sample loading at boot
 }
 
@@ -258,7 +264,12 @@ function stepGame(dtSim: number): void {
     }
   }
   const cars = S.cars;
-  for (let i = 0; i < cars.length; i++) if (cars[i] !== player) updateAI(cars[i], dtSim);
+  for (let i = 0; i < cars.length; i++) {
+    if (cars[i] === player) continue;
+    const ext = externalDriverHook ? externalDriverHook(cars[i]!) : null;
+    if (ext) applyDrive(cars[i]!, ext.throttle, ext.steer, ext.brake, ext.handbrake, ext.boosting);
+    else updateAI(cars[i]!, dtSim);
+  }
 
   const stepDt = S.mode === 'finished' ? dtSim * 0.32 : dtSim;
   S.world.step(1 / 60, stepDt, Math.max(3, Math.ceil(stepDt * 60)));

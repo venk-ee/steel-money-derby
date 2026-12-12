@@ -156,6 +156,21 @@ panelDamage:{nose,hood,fenderFL,fenderFR,doorL,doorR,roof,rear,wheelFL,wheelFR,w
   trajectory[trajectory.length - 1];        // final observation
   ```
 
+## Agent page (training API + live drivers)
+
+`agent.html` is the same game plus the agent layer (`src/agent/`): an
+external training API and in-page script/ONNX drivers that can drive any car
+seat. Serve the dev build and open `http://localhost:5173/agent.html` (no
+`?debug` flag needed — the debug surface attaches on this page). It registers
+`trainReset(seed?, opts?)` / `trainStep(action, opts?)` on
+`window.__steelMoney`: a 128×96 RGB frame (plus base64), the fixed 46-float
+observation vector, and the per-step reward delta, with save-isolated episode
+reset. The panel (top-right) loads an `.onnx` model + optional manifest,
+starts/stops the drivers, and resumes after a keyboard takeover. The full
+contract — action mapping, vector spec, manifest format, and the game seams —
+is frozen in [docs/agent-api.md](docs/agent-api.md); the game page itself
+ships none of this code.
+
 ## Architecture (FAANG-style SRP + KISS)
 
 One responsibility per module. Shared mutable game state lives in exactly one
