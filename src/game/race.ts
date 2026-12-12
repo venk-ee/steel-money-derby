@@ -110,8 +110,8 @@ export function finishDerby(reason: string): void {
   const ranking=[...aliveRank,...deadRank];
   const place=ranking.indexOf(S.playerCar)+1;
   const winner=ranking[0];
-  const bonus=place===1?750:(place<=3?250:75);
-  const scrapEarned=Math.round(S.playerCar.points*.8+S.playerCar.kos*150+bonus);
+  const bonus=place===1?500:(place<=3?200:50);
+  const scrapEarned=Math.round(S.playerCar.points*.4)+S.playerCar.kos*200+bonus;
   save.lastDamage=Math.round(S.playerCar.damage);
   save.scrap+=scrapEarned;
   save.best=Math.max(save.best||0,S.playerCar.points);

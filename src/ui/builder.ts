@@ -160,7 +160,7 @@ export function updateStatsPanel(): void {
   $('condBar')!.style.width=cond+'%';
   $('condBar')!.style.background=barColor(cond);
   $('condVal')!.textContent=cond+'%';
-  const cost=Math.round((save.lastDamage||0)*4);
+  const cost=Math.round((save.lastDamage||0)*3);
   const btn=$('repairBtn') as HTMLButtonElement;
   if(!save.lastDamage){ btn.textContent='Repair'; btn.disabled=true; $('repairHint')!.textContent='Your car is undamaged.'; }
   else{
@@ -182,7 +182,7 @@ export function wireGarageUI(hooks: BuilderHooks = {}): void { builderHooks = ho
   ($('rustRange') as HTMLInputElement).value=String(S.cfg.rust); $('rustVal')!.textContent=String(S.cfg.rust);
   ($('rustRange') as HTMLInputElement).addEventListener('input',e=>{ S.cfg.rust=+(e.target as HTMLInputElement).value; $('rustVal')!.textContent=String(S.cfg.rust); persist(); debounceRebuild(); });
   $('repairBtn')!.addEventListener('click',()=>{
-    const cost=Math.round((save.lastDamage||0)*4);
+    const cost=Math.round((save.lastDamage||0)*3);
     if(save.scrap<cost||!save.lastDamage) return;
     save.scrap-=cost; save.lastDamage=0; persist(); ensureAudio(); playClick();
     toast(`Repaired. −${cost} scrap.`); updateStatsPanel();

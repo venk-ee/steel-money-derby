@@ -3,7 +3,7 @@ import type { CarConfig, SaveData } from './types';
 // Loads and persists the player save. Only this module reads/writes localStorage.
 const SAVE_KEY = 'steelMoneyDerbyV1';
 export const DEF_CFG: CarConfig = { body:'muscle', engine:'v8', drive:'rwd', front:'steel', rear:'steel', cage:'basic', tires:'knobby', color:'#2563eb', accent:'#f97316', number:'404', name:'BEER RUNNER', rust:35 };
-export const save: SaveData = { cfg:{...DEF_CFG}, scrap:1500, owned:{}, lastDamage:0, best:0, opponents:8, sound:true };
+export const save: SaveData = { cfg:{...DEF_CFG}, scrap:500, owned:{}, lastDamage:0, best:0, opponents:8, sound:true };
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 // hasOwnProperty (not `in`) so ids like "constructor"/"__proto__" can't pass via the prototype chain.
@@ -37,7 +37,7 @@ try {
     const s: unknown = JSON.parse(raw);
     if (isPlainObject(s)) {
       save.cfg = sanitizeCfg(s.cfg);
-      save.scrap = nonNegativeFloor(s.scrap, 1500);
+      save.scrap = nonNegativeFloor(s.scrap, 500);
       save.owned = isPlainObject(s.owned) ? (s.owned as Record<string, boolean>) : {};
       save.lastDamage = finiteClamp(s.lastDamage, 0, 100, 0);
       save.best = nonNegativeFloor(s.best, 0);

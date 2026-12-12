@@ -65,13 +65,20 @@ Append a flag to the dev-server URL — presence is enough, and flags combine
     `{mode, raceTime, raceTimer, opponents, timeScale, carsAlive,
     nearestOpponent:{id,relPos:[x,z],dist,closingSpeed}|null, centerDist,
     headingToCenter, player:{id,alive,pos,vel,fwdSpeed,speedMph,gear,heading,damage,
-    panelDamage:{nose,hood,fenderFL,fenderFR,doorL,doorR,roof,rear,wheelFL,wheelFR,wheelRL,wheelRR}|null,
+panelDamage:{nose,hood,fenderFL,fenderFR,doorL,doorR,roof,rear,wheelFL,wheelFR,wheelRL,wheelRR}|null,
     upY,wheelsOnGround,boosting,
-    engineCond,tires,boost,points,kos,aliveCount}|null,
+    engineCond,tires,boost,points,kos,aliveCount,reward:{total,dealt,taken,kos}}|null,
     cars:[{id,isPlayer,alive,pos,vel,damage,panelDamage,upY,points,kos,name}]}`.
     `panelDamage` is null until a car's first qualifying hit; `upY` is the y of the
     car's rotated up vector (1 = upright, <0.25 = flipped); `boosting` is the player's
-    latest read input. Diff successive snapshots for e.g. damage dealt (no per-car dealt counter).
+    latest read input. `player.reward` is the dense RL reward channel (cumulative per car,
+    `getRewardState()` in `src/physics/damage.ts`): `dealt` sums actual victim damage
+    increases this car caused (delta of `victim.damage` around the hit, clamped 0..100),
+    `taken` sums damage this car actually took (including wall hits with no attacker
+    and debris damage), `kos` counts cars this car disabled, and
+    `total = dealt - taken + 25*kos`. Diff successive snapshots for a per-step reward,
+    or reward `total` directly. It is a pure observer — human points, scrap and popups
+    are unchanged.
   - `setInput(action|null)` — action space `{throttle:-1..1, steer:-1..1,
     brake, handbrake, boosting}` (`Partial`, defined fields replace device
     input; `null` clears back to keyboard/gamepad/touch).
@@ -186,6 +193,15 @@ sideways.
   parts cost scrap earned in the ring. `computeStats()` (`src/core/stats.ts`)
   turns the config into mass, power, grip, armor and damage multipliers that
   feed the physics directly. Opponent count is selectable in the garage (5/8/11).
+- **Economy (scrap)** — new saves start with 500 scrap (existing saves keep
+  their banked scrap/owned parts; prices are read at runtime). Paid parts use
+  three price tiers only (150/300/450 scrap). A finished race pays
+  `round(points*0.4) + 200` per KO `+ 500/200/50` for 1st / top-3 / other
+  places, and repair costs 3 scrap per point of last-race damage (max 300).
+  Sizing from a measured seed-7 race (player parked): at 60 sim-s AI points
+  were median 473 / winner 1714; over the full 180 s race the AI median was
+  1428 points, i.e. a mid-table finish earns roughly 550–900 scrap and a
+  typical win (~2000 points, 1 KO) about 1500 scrap.
 - **Rigid-body physics** — cannon-es `RaycastVehicle` per car (steering,
   suspension), engine force applied to the driven wheels only, impulse
   collisions, momentum.
