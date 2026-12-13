@@ -7,6 +7,7 @@ export interface AgentPanelHandlers {
   onStop(): void;
   onResume(): void;
   onPlayerDriverChange(driverKind: string): void;
+  onOpponentDriverChange(driverKind: string): void;
   onOpponentsToggle(enabled: boolean): void;
 }
 
@@ -16,6 +17,7 @@ export interface AgentPanel {
   setOverridden(overridden: boolean): void;
   setRunning(running: boolean): void;
   getPlayerDriver(): string;
+  getOpponentDriver(): string;
   opponentsEnabled(): boolean;
 }
 
@@ -48,16 +50,27 @@ export function mountAgentPanel(handlers: AgentPanelHandlers): AgentPanel {
     return el;
   };
 
-  const select = document.createElement('select');
-  select.style.cssText = 'width:100%;background:#17191c;border:1px solid #2b2e33;border-radius:0;color:#e8e6df;padding:6px;font-size:12px;';
-  for (const [value, text] of [['human', 'Human'], ['script', 'Script'], ['onnx', 'ONNX model']] as const) {
-    const opt = document.createElement('option');
-    opt.value = value;
-    opt.textContent = text;
-    select.appendChild(opt);
-  }
+  const makeSelect = (options: ReadonlyArray<readonly [string, string]>): HTMLSelectElement => {
+    const el = document.createElement('select');
+    el.style.cssText = 'width:100%;background:#17191c;border:1px solid #2b2e33;border-radius:0;color:#e8e6df;padding:6px;font-size:12px;';
+    for (const [value, text] of options) {
+      const opt = document.createElement('option');
+      opt.value = value;
+      opt.textContent = text;
+      el.appendChild(opt);
+    }
+    return el;
+  };
+
+  const select = makeSelect([['human', 'Human'], ['script', 'Script'], ['onnx', 'ONNX model']]);
   root.appendChild(label('Player driver'));
   root.appendChild(select);
+
+  // Opponent seats have their own driver choice, independent of the player
+  // seat: e.g. Human (you) + ONNX opponents in the same race.
+  const oppSelect = makeSelect([['ai', 'Built-in AI'], ['script', 'Script'], ['onnx', 'ONNX model']]);
+  root.appendChild(label('Opponent drivers'));
+  root.appendChild(oppSelect);
 
   const modelInput = document.createElement('input');
   modelInput.type = 'file';
@@ -131,6 +144,7 @@ export function mountAgentPanel(handlers: AgentPanelHandlers): AgentPanel {
   });
   resumeBtn.addEventListener('click', () => handlers.onResume());
   select.addEventListener('change', () => handlers.onPlayerDriverChange(select.value));
+  oppSelect.addEventListener('change', () => handlers.onOpponentDriverChange(oppSelect.value));
   oppCheck.addEventListener('change', () => handlers.onOpponentsToggle(oppCheck.checked));
 
   return {
@@ -149,6 +163,9 @@ export function mountAgentPanel(handlers: AgentPanelHandlers): AgentPanel {
     },
     getPlayerDriver(): string {
       return select.value;
+    },
+    getOpponentDriver(): string {
+      return oppSelect.value;
     },
     opponentsEnabled(): boolean {
       return oppCheck.checked;

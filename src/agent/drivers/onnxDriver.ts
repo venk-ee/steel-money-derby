@@ -1,5 +1,5 @@
 import { clampNum } from '../api/driverApi';
-import type { CanonicalAction, CarObs, Driver } from '../api/driverApi';
+import type { CanonicalAction, CaptureView, CarObs, Driver } from '../api/driverApi';
 import { cloneDefaultManifest } from '../api/manifest';
 import type { AgentManifest } from '../api/manifest';
 import { VECTOR_DIM } from '../vectorSpec';
@@ -18,6 +18,9 @@ const ORT_VERSION = '1.31.1';
 export class OnnxDriver implements Driver {
   readonly name = 'onnx';
   readonly needsFrame = true;
+  // Live inference must see the same view training uses (spec section 3):
+  // the overhead 'top' capture, not the capture default ('chase').
+  readonly view: CaptureView = 'top';
   lastInferenceMs = 0;
 
   private session: InferenceSession | null = null;
