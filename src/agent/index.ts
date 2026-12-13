@@ -70,12 +70,17 @@ function applyDriverToSeat(carId: number, kind: string, isPlayerSeat: boolean): 
   return true;
 }
 
-function assignOpponents(kind: string): void {
-  if (!agentPlayer) return;
+function assignOpponents(kind: string): boolean {
+  if (!agentPlayer) return false;
+  if (kind === 'onnx' && !onnxDriver.isLoaded()) {
+    panel?.setStatus('Load an ONNX model first.');
+    return false;
+  }
   for (const c of adapterModule.getCarStates()) {
     if (c.isPlayer) continue;
     applyDriverToSeat(c.id, kind, false);
   }
+  return true;
 }
 
 function clearOpponentSeats(): void {
@@ -101,11 +106,18 @@ function handleStart(): void {
   // Live play restores sound (training episodes run muted, spec section 5).
   adapterModule.setLiveSound();
   if (!applyDriverToSeat(pid, kind, true)) return;
-  if (panel.opponentsEnabled()) assignOpponents(kind);
-  else clearOpponentSeats();
+  const oppKind = panel.getOpponentDriver();
+  const oppOn = panel.opponentsEnabled();
+  // Opponents use their own picker, independent of the player seat (e.g.
+  // Human player + ONNX opponents). 'ai' simply leaves the built-in AI.
+  const oppOk = !oppOn || assignOpponents(oppKind);
+  if (!oppOn) clearOpponentSeats();
   agentPlayer.start();
   panel.setRunning(true);
-  panel.setStatus(kind === 'human' ? 'Agent stopped for the player seat (human).' : `Agent driving (${kind}).`);
+  if (oppOk) {
+    const who = kind === 'human' ? 'You drive (human)' : `Agent driving (${kind})`;
+    panel.setStatus(oppOn ? `${who}; opponents: ${oppKind}.` : `${who}.`);
+  }
 }
 
 function handleStop(): void {
@@ -130,10 +142,17 @@ function handlePlayerDriverChange(kind: string): void {
   }
 }
 
+function handleOpponentDriverChange(kind: string): void {
+  if (!agentPlayer || !agentPlayer.isRunning() || !panel || !panel.opponentsEnabled()) return;
+  if (assignOpponents(kind)) panel.setStatus(`Opponent drivers: ${kind}.`);
+}
+
 function handleOpponentsToggle(enabled: boolean): void {
   if (!agentPlayer || !agentPlayer.isRunning() || !panel) return;
-  if (enabled) assignOpponents(panel.getPlayerDriver());
-  else clearOpponentSeats();
+  if (enabled) {
+    const kind = panel.getOpponentDriver();
+    if (assignOpponents(kind)) panel.setStatus(`Opponent drivers: ${kind}.`);
+  } else clearOpponentSeats();
 }
 
 panel = mountAgentPanel({
@@ -142,6 +161,7 @@ panel = mountAgentPanel({
   onStop: handleStop,
   onResume: handleResume,
   onPlayerDriverChange: handlePlayerDriverChange,
+  onOpponentDriverChange: handleOpponentDriverChange,
   onOpponentsToggle: handleOpponentsToggle,
 });
 
@@ -172,7 +192,7 @@ if (!dbg || !dbg.renderer) {
   panel.setStatus('Ready. Start a derby, pick a driver, then Start. Drag an .onnx file onto the page to load it.');
 
   window.setInterval(() => {
-    if (agentPlayer?.isRunning() && onnxDriver.isLoaded() && panel?.getPlayerDriver() === 'onnx') {
+    if (agentPlayer?.isRunning() && onnxDriver.isLoaded() && (panel?.getPlayerDriver() === 'onnx' || (panel?.opponentsEnabled() && panel?.getOpponentDriver() === 'onnx'))) {
       panel.setInference(onnxDriver.lastInferenceMs);
     }
   }, 1000);

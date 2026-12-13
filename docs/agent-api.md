@@ -271,7 +271,9 @@ A standalone overlay mounted by the agent layer (own DOM + inline styles; no
 game markup/CSS changes): player-seat driver select (Human / Script / ONNX),
 `.onnx` file input + optional manifest file input (drag-and-drop of the
 `.onnx` onto the page also loads it), Start/Stop agent, Resume-after-keyboard
-takeover, "agents also drive opponents" toggle, status line (model loaded,
+takeover, "agents also drive opponents" toggle with its own opponent-driver
+select (Built-in AI / Script / ONNX, independent of the player seat — e.g.
+Human player + ONNX opponents), status line (model loaded,
 spec-version mismatch warning, override notice) plus a separate
 last-inference-ms readout element. Starting
 ONNX/script requires a race: if in garage, the panel prompts to start a derby
