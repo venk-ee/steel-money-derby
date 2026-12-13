@@ -104,7 +104,12 @@ function checkDetachments(car: Car,prevPanels: PanelDamage | null,impact: number
     const was=prevPanels?(prevPanels[panel]||0):0;
     if(pd[panel]>=threshold&&was<threshold){
       car._detached.add(key); part.visible=false;
+      // Agent determinism seam: debris spawn point keys off the physics body
+      // frame, not the wall-clock body-feel pitch/roll in bodyG's rotation.
+      const bg=car.build.bodyG, feelX=bg.rotation.x, feelZ=bg.rotation.z;
+      bg.rotation.x=0; bg.rotation.z=0;
       part.getWorldPosition(_dp);
+      bg.rotation.x=feelX; bg.rotation.z=feelZ;
       const span: number=part.userData.partSpan||car.build.dims.wid;
       spawnDebris(_dp,clamp(Math.round(span),1,3),3+impact*.4);
     }

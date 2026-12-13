@@ -11,6 +11,25 @@ import { initParticles } from './particles';
 import { initCrowd, initTracksideCrowd } from './crowd';
 import { applyStudioEnvironment } from './renderer';
 export const arenaScene = new THREE.Scene();
+const pileMeshes: THREE.Mesh[] = [];
+// Re-poses the mud-pile meshes from PILE_SPOTS (called by startDerby after
+// rollPileSpots, before createWorld reads the same spots for physics).
+export function layoutPiles(): void {
+  for (let i = 0; i < pileMeshes.length; i++) {
+    const spot = PILE_SPOTS[i];
+    if (spot) pileMeshes[i]!.position.set(spot.x, .05, spot.z);
+  }
+}
+const tireStackRoots: THREE.Object3D[] = [];
+// Re-poses tire-stack roots (web GLB clones or procedural fallback groups) from
+// TIRE_SPOTS. Roots register when the async GLB load settles, reading the then-
+// current spots; later derbies move the registered roots via this call.
+export function layoutTireStacks(): void {
+  for (let i = 0; i < tireStackRoots.length; i++) {
+    const spot = TIRE_SPOTS[i];
+    if (spot) tireStackRoots[i]!.position.set(spot.x, 0, spot.z);
+  }
+}
 arenaScene.background = new THREE.Color(0x16233c);
 arenaScene.fog = new THREE.Fog(0x16233c, 95, 320);
 export function buildArena(){
@@ -111,7 +130,7 @@ export function buildArena(){
     const pile=new THREE.Mesh(pileGeo,pileMat);
     pile.scale.y=spot.scaleY;
     pile.position.set(spot.x,.05,spot.z);
-    pile.castShadow=pile.receiveShadow=true; s.add(pile);
+    pile.castShadow=pile.receiveShadow=true; s.add(pile); pileMeshes.push(pile);
   }
   // .85-deep segments: centre offset .43 puts inner faces on the physics walls (±hw/±hd).
   const barMats=[0xb91c1c,0xe8e2d2,0xf4670f,0xe8e2d2].map(c=>std(c,.65,.15));
@@ -131,10 +150,11 @@ export function buildArena(){
   const tireGeo=new THREE.TorusGeometry(.42,.18,9,18);
   const tireMats=[std(0x8a7a5a,.95,.02),std(0x151517,.95,.02)];
   function tireStack(x: number,z: number,n: number,h = 0){
+    const g=new THREE.Group(); g.position.set(x,0,z); s.add(g); tireStackRoots.push(g);
     for(let i=0;i<n;i++){
       const t=new THREE.Mesh(tireGeo,tireMats[i%2]);
-      t.rotation.x=Math.PI/2; t.position.set(x+rand(-.04,.04),.18+i*.34+h,z+rand(-.04,.04));
-      t.castShadow=t.receiveShadow=true; s.add(t);
+      t.rotation.x=Math.PI/2; t.position.set(rand(-.04,.04),.18+i*.34+h,rand(-.04,.04));
+      t.castShadow=t.receiveShadow=true; g.add(t);
     }
   }
   const eachMesh=(root: THREE.Object3D,fn:(mesh: THREE.Mesh)=>void)=>root.traverse(o=>{
@@ -153,7 +173,7 @@ export function buildArena(){
     for(const {x,z} of TIRE_SPOTS){
       const c=gltf.scene.clone(true); // node scale x100 is inside the file; x1.7 gives ~1.1m wide / 1.0m tall
       c.position.set(x,0,z); c.rotation.y=stackRand()*Math.PI*2; c.scale.setScalar(1.7);
-      tuneWebProp(c); s.add(c);
+      tuneWebProp(c); s.add(c); tireStackRoots.push(c);
     }
   }, undefined, ()=>{ for(const {x,z} of TIRE_SPOTS) tireStack(x,z,3); });
 

@@ -672,6 +672,14 @@ export function deformCar(car: Car){
   if(!(depth>0)) return;
   const R=clamp(DENT_SPREAD_K*Math.sqrt(depth*dims.len),DENT_RADIUS_MIN_M,DENT_RADIUS_MAX_M);
   car.lastDentDepth=depth; car.lastDentRadius=R;
+  // Agent determinism seam: zero the visual body-feel pitch/roll around the
+  // world-transform reads below, so persistent dent offsets key off the
+  // physics body frame, not wall-clock feel state (feel differs between
+  // captured and capture:false training runs). Live dent placement shifts
+  // by at most the ±0.045 rad feel pose.
+  const bg=car.build.bodyG, feelX=bg.rotation.x, feelZ=bg.rotation.z;
+  bg.rotation.x=0; bg.rotation.z=0;
+  try{
   car.group.updateMatrixWorld(true);
   car.group.getWorldQuaternion(_qGroup);
   car.group.localToWorld(_impWorld.copy(car.lastImpactPoint));
@@ -712,10 +720,13 @@ export function deformCar(car: Car){
     }
     if(touched){ pos.needsUpdate=true; geo.computeVertexNormals(); }
   }
+  } finally {
+    bg.rotation.x=feelX; bg.rotation.z=feelZ;
+  }
 }
 
-const _axleWorld=new THREE.Vector3();
 const _axleLocal=[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()];
+const _qInv=new THREE.Quaternion();
 function placeAxle(axle: THREE.Group,diff: THREE.Object3D | null,a: THREE.Vector3,b: THREE.Vector3){
   axle.position.set((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2);
   const dx=b.x-a.x, dy=b.y-a.y, dz=b.z-a.z;
@@ -728,13 +739,19 @@ function placeAxle(axle: THREE.Group,diff: THREE.Object3D | null,a: THREE.Vector
 // in the garage the build-time pose (track span, wheelbase) stands instead.
 export function updateAxles(car: Car){
   const b=car?.build;
-  if(!b||!b.axleF||!b.axleR||!car.wheels||!car.group) return;
-  car.group.updateMatrixWorld(true);
+  if(!b||!b.axleF||!b.axleR||!car.wheels||!car.group||!car.vehicle) return;
+  // Wheel meshes are parented to the identity carRoot and the group scale is
+  // always 1, so a wheel's world position is exactly its vehicle worldTransform
+  // (already copied onto the wheel mesh in syncCarMesh). Group-local coords are
+  // therefore the inverse group rotation about the group position — the same
+  // result as getWorldPosition+worldToLocal, without forcing a full-subtree
+  // updateMatrixWorld and four matrix inverses on every step (the bulk-stepping
+  // hot path). Rotations+translations only, so this is exact.
+  _qInv.copy(car.group.quaternion).invert();
+  const gp=car.group.position;
   for(let i=0;i<4;i++){
-    const w=car.wheels[i]; if(!w) return;
-    w.getWorldPosition(_axleWorld);
-    _axleLocal[i].copy(_axleWorld);
-    car.group.worldToLocal(_axleLocal[i]);
+    const wp=car.vehicle.wheelInfos[i]!.worldTransform.position;
+    _axleLocal[i]!.set(wp.x-gp.x,wp.y-gp.y,wp.z-gp.z).applyQuaternion(_qInv);
   }
   placeAxle(b.axleF,b.diffF,_axleLocal[0],_axleLocal[1]);
   placeAxle(b.axleR,b.diffR,_axleLocal[2],_axleLocal[3]);

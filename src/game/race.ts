@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { $, rand, V3, ordinal } from '../core/utils';
-import { PAINTS, ACCENTS, AI_NAMES, AI_PERSONALITIES } from '../core/parts';
+import { PAINTS, ACCENTS, AI_NAMES, AI_PERSONALITIES, rollPileSpots, rollTireSpots } from '../core/parts';
 import { save, persist } from '../core/save';
 import { S } from '../core/state';
 import { createWorld, yawForDir } from '../physics/world';
 import { createPhysicsCar } from '../physics/vehicles';
 import { getStylePoints } from '../physics/damage';
-import { arenaScene } from '../three/arenaScene';
+import { arenaScene, layoutPiles, layoutTireStacks } from '../three/arenaScene';
 import { disposeObject } from '../three/meshKit';
 import { refreshShowcase } from '../three/garageScene';
 import { updateStatsPanel } from '../ui/builder';
@@ -61,21 +61,31 @@ export function startDerby(): void {
   $('resultsModal')!.classList.add('hidden');
   $('hud')!.classList.remove('hidden');
   $('feed')!.innerHTML=''; $('standings')!.innerHTML='';
+  // Spawn grid first: pile positions are re-rolled per derby clear of every
+  // spawn (never under a car at the start), then visuals + physics place the
+  // piles from the same PILE_SPOTS.
+  const total=S.opponents+1;
+  const R=S.opponents<=5?15:20;
+  const spawns=[{x:0,z:R}];
+  for(let i=0;i<S.opponents;i++){
+    const a=Math.PI/2+(i+1)*(Math.PI*2/total);
+    spawns.push({x:Math.cos(a)*R,z:Math.sin(a)*R});
+  }
+  rollPileSpots(spawns);
+  rollTireSpots(spawns);
+  layoutPiles();
+  layoutTireStacks();
   createWorld();
   S.carRoot=new THREE.Group(); arenaScene.add(S.carRoot);
   S.cars=[]; S.hitCooldowns.clear(); S.raceTime=0; S.raceTimer=180;
   raceDeps.resetInput && raceDeps.resetInput();
   S.shake=0; S.lastGear='Neutral';
-  const total=S.opponents+1;
-  const R=S.opponents<=5?15:20;
-  const pSpawn={x:0,z:R};
-  S.playerCar=createPhysicsCar({...S.cfg,name:(S.cfg.name||'YOU').toUpperCase()},true,pSpawn,yawForDir(0,-1));
+  S.playerCar=createPhysicsCar({...S.cfg,name:(S.cfg.name||'YOU').toUpperCase()},true,spawns[0]!,yawForDir(0,-1));
   if(save.lastDamage>0) S.playerCar.engineCond=100-Math.min(15,save.lastDamage*.15);
   S.cars.push(S.playerCar);
   const pers=[...AI_PERSONALITIES];
   for(let i=0;i<S.opponents;i++){
-    const a=Math.PI/2+(i+1)*(Math.PI*2/total);
-    const sp={x:Math.cos(a)*R,z:Math.sin(a)*R};
+    const sp=spawns[i+1]!;
     const dir=V3(-sp.x,0,-sp.z).normalize();
     const persName=pers[i%pers.length];
     S.cars.push(createPhysicsCar(makeAICfg(i),false,sp,yawForDir(dir.x,dir.z),persName));

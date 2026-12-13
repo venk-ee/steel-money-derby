@@ -202,8 +202,12 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, domElement: HTM
     camera.position.z = clamp(camera.position.z, -ARENA.hd + 1, ARENA.hd - 1);
 
     if (S.shake > 0.002) {
-      camera.position.x += (Math.random() * 2 - 1) * S.shake * 0.14;
-      camera.position.y += (Math.random() * 2 - 1) * S.shake * 0.1;
+      // Deterministic sin jitter from sim raceTime (agent determinism seam):
+      // same amplitude/decay as the old Math.random jitter, but no seeded-stream
+      // draws, so synchronous training steps reproduce exactly. Visual only.
+      const t = S.raceTime;
+      camera.position.x += Math.sin(t * 61.7 + 1.3) * S.shake * 0.14;
+      camera.position.y += Math.sin(t * 83.1 + 4.2) * S.shake * 0.1;
     }
     S.shake *= Math.exp(-dt * 5.5);
     // Chase-cam push-out (chase mode only; hood cam above returns early): keep the

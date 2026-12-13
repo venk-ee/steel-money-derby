@@ -1,11 +1,13 @@
 /// <reference types="vite/client" />
 
+import type * as THREE from 'three';
 import type { GameState } from './core/types';
 import type { PlayerInput, SteelMoneySnapshot } from './game/input';
 
 // Debug handles main.ts attaches to window (see ?debug in state.ts).
 interface SteelMoneyDebug {
   S: GameState;
+  renderer: THREE.WebGLRenderer;
   startDerby: () => void;
   exitToGarage: () => void;
   crashRecords: () => unknown;
@@ -18,6 +20,7 @@ interface SteelMoneyDebug {
   resetEpisode: (seed?: number) => void;
   stepSim: (seconds: number) => SteelMoneySnapshot;
   setHeadless: (on: boolean) => void;
+  resetSimClock: () => void;
 }
 
 declare global {

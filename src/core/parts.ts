@@ -1,5 +1,5 @@
 import type { BodyId, BodyPart, BumperPart, CageId, CagePart, DriveId, DrivePart, EngineId, EnginePart, FrontBumperId, Personality, RearBumperId, TireId, TirePart } from './types';
-import { seededRand } from './utils';
+import { rand, seededRand } from './utils';
 export const BODIES: Record<BodyId, BodyPart> = {
   muscle:{label:'Muscle Coupe',desc:'Short nose, big attitude. Hardnose hitter.',len:4.7,width:1.95,mass:1420,nose:9,handling:.82,cost:0,cabPos:.32,cabLen:.34,cabH:.50},
   sedan: {label:'70s Sedan',desc:'Land yacht. Heavy and stubborn.',len:5.05,width:2.0,mass:1750,nose:7,handling:.6,cost:0,cabPos:.1,cabLen:.4,cabH:.56},
@@ -48,10 +48,11 @@ export const ARENA: { hw: number; hd: number } = { hw:50, hd:35 };
 // Flush west (low) edge: posY = sin(angle)*half[0] = sin(.26)*3.6 ≈ 0.93, so the low edge sits at y≈0 instead of buried; high (east) edge ≈ 0.93+0.93 ≈ 1.85.
 export const RAMP: { pos: number[]; angle: number; half: number[] } = { pos:[39,0.93,0], angle:.26, half:[3.6,.12,2.7] };
 
-// Deterministic arena-prop placements shared by the visuals (arenaScene) and the
-// physics colliders (world.ts) so the two can't drift apart. Piles use one seeded
-// stream (radius/scaleY/position per pile, same ranges as the old Math.random
-// placement); tire spots are the fixed corner/north-centre list.
+// Arena mud-pile placements shared by the visuals (arenaScene) and the physics
+// colliders (world.ts) so the two can't drift apart. Sizes (r/scaleY) are fixed
+// per pile at build (visual geometry is baked from them); positions are re-rolled
+// per derby by rollPileSpots(). Tire spots likewise re-roll per derby via
+// rollTireSpots() (initial values are the old fixed corner/north-centre list).
 export const PILE_SPOTS: { x: number; z: number; r: number; scaleY: number }[] = (()=>{
   const rng=seededRand(31337);
   return Array.from({length:7},()=>{
@@ -60,6 +61,32 @@ export const PILE_SPOTS: { x: number; z: number; r: number; scaleY: number }[] =
     return {x,z,r,scaleY};
   });
 })();
+// Re-rolls pile positions for a new derby. A pile centre must clear every spawn
+// by its physics radius (r*1.3, world.ts) + 5 m (car half-length + margin), so a
+// pile never sits under a car at the start; it also avoids the ramp footprint
+// and (first pass) other piles. Draws only from the rand()/Math.random stream,
+// so seeded episodes reproduce the same layout.
+export function rollPileSpots(spawns: readonly { x: number; z: number }[]): void {
+  const placed: { x: number; z: number }[] = [];
+  for (const spot of PILE_SPOTS) {
+    const clear = spot.r*1.3 + 5;
+    const candidate = (): { x: number; z: number } => ({
+      x: rand(-ARENA.hw+2+spot.r, ARENA.hw-2-spot.r),
+      z: rand(-ARENA.hd+2+spot.r, ARENA.hd-2-spot.r),
+    });
+    const ok = (c: { x: number; z: number }, separate: boolean): boolean =>
+      spawns.every((s) => Math.hypot(c.x-s.x, c.z-s.z) > clear) &&
+      !(Math.abs(c.x-RAMP.pos[0]!) < 3.6+spot.r+1 && Math.abs(c.z-RAMP.pos[2]!) < 2.7+spot.r+1) &&
+      (!separate || placed.every((p) => Math.hypot(c.x-p.x, c.z-p.z) > 7));
+    let pick: { x: number; z: number } | null = null;
+    let last = { x: spot.x, z: spot.z };
+    for (let a = 0; a < 60 && !pick; a++) { last = candidate(); if (ok(last, true)) pick = last; }
+    for (let a = 0; a < 60 && !pick; a++) { last = candidate(); if (ok(last, false)) pick = last; }
+    pick ??= last;
+    spot.x = pick.x; spot.z = pick.z;
+    placed.push(pick);
+  }
+}
 export const TIRE_SPOTS: { x: number; z: number }[] = [
   {x:-ARENA.hw+2.5,z:-ARENA.hd+2.5},
   {x:ARENA.hw-2.5,z:-ARENA.hd+2.5},
@@ -67,3 +94,29 @@ export const TIRE_SPOTS: { x: number; z: number }[] = [
   {x:ARENA.hw-2.5,z:ARENA.hd-2.5},
   {x:0,z:-ARENA.hd+2.5},
 ];
+// Re-rolls tire-stack positions for a new derby (call after rollPileSpots, so
+// stacks also avoid the piles). Same spawn-clearance rule as piles, sized for a
+// stack: centre > 6 m from every spawn (stack radius .55 + car half-length +
+// margin), clear of the ramp footprint and, first pass, other stacks. Draws
+// only from the rand() stream, so seeded episodes reproduce the same layout.
+export function rollTireSpots(spawns: readonly { x: number; z: number }[]): void {
+  const placed: { x: number; z: number }[] = [];
+  for (const spot of TIRE_SPOTS) {
+    const candidate = (): { x: number; z: number } => ({
+      x: rand(-ARENA.hw+3, ARENA.hw-3),
+      z: rand(-ARENA.hd+3, ARENA.hd-3),
+    });
+    const ok = (c: { x: number; z: number }, separate: boolean): boolean =>
+      spawns.every((s) => Math.hypot(c.x-s.x, c.z-s.z) > 6) &&
+      PILE_SPOTS.every((p) => Math.hypot(c.x-p.x, c.z-p.z) > p.r*1.3+2) &&
+      !(Math.abs(c.x-RAMP.pos[0]!) < 3.6+2 && Math.abs(c.z-RAMP.pos[2]!) < 2.7+2) &&
+      (!separate || placed.every((p) => Math.hypot(c.x-p.x, c.z-p.z) > 9));
+    let pick: { x: number; z: number } | null = null;
+    let last = { x: spot.x, z: spot.z };
+    for (let a = 0; a < 60 && !pick; a++) { last = candidate(); if (ok(last, true)) pick = last; }
+    for (let a = 0; a < 60 && !pick; a++) { last = candidate(); if (ok(last, false)) pick = last; }
+    pick ??= last;
+    spot.x = pick.x; spot.z = pick.z;
+    placed.push(pick);
+  }
+}

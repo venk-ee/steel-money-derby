@@ -6,7 +6,7 @@ import { createRendererAndCamera, isLowFx } from './three/renderer';
 import { createPostStack } from './three/postprocessing';
 import { garageScene, refreshShowcase, rotateShowcase, animateGarage, frameShowcase } from './three/garageScene';
 import { arenaScene } from './three/arenaScene';
-import { updateParticles, spawnDust } from './three/particles';
+import { updateParticles, spawnDust, resetParticles } from './three/particles';
 import { updateCrowd } from './three/crowd';
 import { applyDrive, syncCarMesh, frontVector, resetCarUpright } from './physics/vehicles';
 import { updateDamageFx, updateDebrisInteractions, getRewardState } from './physics/damage';
@@ -16,7 +16,7 @@ import { bindInput, readPlayerInput, resetInput, keys, setInputOverride } from '
 import type { PlayerInput, SteelMoneySnapshot } from './game/input';
 import { clamp, reseedRandom } from './core/utils';
 import { yawForDir } from './physics/world';
-import type { PanelDamage } from './core/types';
+import type { Car, PanelDamage } from './core/types';
 import { createCameraRig } from './game/cameraRig';
 import { initRace, startDerby, exitToGarage, updateCountdown, checkEndConditions } from './game/race';
 import { populateOptions, refreshSelections, buildStatBars, updateStatsPanel, wireGarageUI, bindBuilderTabs, bindRandomBuild, bindPanelToggle } from './ui/builder';
@@ -190,7 +190,18 @@ function setHeadless(on: boolean) {
 function reseed(n: number) {
   if (Number.isFinite(n)) reseedRandom(Math.trunc(n));
 }
+// Optional external driver for opponent cars (agent page only; null = built-in AI).
+let externalDriverHook: ((car: Car) => PlayerInput | null) | null = null;
+export function setExternalDriverHook(fn: ((car: Car) => PlayerInput | null) | null): void {
+  externalDriverHook = fn;
+}
 let episodeWarmed = false;
+// Sim-locked FX clock (agent determinism seam): accumulated by dtSim in
+// stepGame and handed to damage-FX / crowd animation, so captured frames do
+// not depend on wall time. Reset per seeded episode (resetEpisode and the
+// training adapter via resetSimClock). The garage path keeps wall `elapsed`.
+let simElapsed = 0;
+function resetSimClock(): void { simElapsed = 0; }
 function resetEpisode(seed?: number) {
   setInputOverride(null);
   exitToGarage();
@@ -213,10 +224,16 @@ function resetEpisode(seed?: number) {
   }
   if (seedGiven) reseedRandom(Math.trunc(seed));
   S.carIdSeq = 0;
+  // Clear cross-episode particle/debris state and restart the sim-locked FX
+  // clock so a following seeded episode starts from identical state (the
+  // adapter's training reset does the same via the debug surface).
+  resetParticles();
+  simElapsed = 0;
   startDerby();
 }
-if (S.debug || headless) {
-  window.__steelMoney = { S, startDerby, exitToGarage, crashRecords: getCaptureRecords, audioState: getAudioDebugState, snapshot, setInput, teleportPlayer, setTimeScale, reseed, resetEpisode, stepSim, setHeadless };
+const onAgentPage = typeof location !== 'undefined' && location.pathname.endsWith('agent.html');
+if (S.debug || headless || onAgentPage) {
+  window.__steelMoney = { S, renderer, startDerby, exitToGarage, crashRecords: getCaptureRecords, audioState: getAudioDebugState, snapshot, setInput, teleportPlayer, setTimeScale, reseed, resetEpisode, stepSim, setHeadless, resetSimClock };
   ensureAudio(); // debug/headless only: start audio + sample loading at boot
 }
 
@@ -234,6 +251,7 @@ let hudAcc = 0, miniAcc = 0, elapsed = 0, simAcc = 0;
 // calls at the end.
 function stepGame(dtSim: number): void {
   if (!S.world || (S.mode !== 'countdown' && S.mode !== 'racing' && S.mode !== 'finished')) return;
+  simElapsed += dtSim;
   if (S.mode === 'countdown') updateCountdown(dtSim);
   if (S.mode === 'racing') { S.raceTime += dtSim; S.raceTimer -= dtSim; }
 
@@ -258,7 +276,12 @@ function stepGame(dtSim: number): void {
     }
   }
   const cars = S.cars;
-  for (let i = 0; i < cars.length; i++) if (cars[i] !== player) updateAI(cars[i], dtSim);
+  for (let i = 0; i < cars.length; i++) {
+    if (cars[i] === player) continue;
+    const ext = externalDriverHook ? externalDriverHook(cars[i]!) : null;
+    if (ext) applyDrive(cars[i]!, ext.throttle, ext.steer, ext.brake, ext.handbrake, ext.boosting);
+    else updateAI(cars[i]!, dtSim);
+  }
 
   const stepDt = S.mode === 'finished' ? dtSim * 0.32 : dtSim;
   S.world.step(1 / 60, stepDt, Math.max(3, Math.ceil(stepDt * 60)));
@@ -270,7 +293,7 @@ function stepGame(dtSim: number): void {
     const vx = c.body.velocity.x, vz = c.body.velocity.z;
     const hv = Math.sqrt(vx * vx + vz * vz);
     c.speedMph = hv * 2.237;
-    updateDamageFx(c, dtSim, elapsed);
+    updateDamageFx(c, dtSim, simElapsed);
     if (hv > 3 && c.vehicle.numWheelsOnGround > 0) {
       c.dustAcc += dtSim * hv;
       if (c.dustAcc > 3.2) {
@@ -284,7 +307,7 @@ function stepGame(dtSim: number): void {
   }
   updateDebrisInteractions(cars);
   updateParticles(dtSim);
-  updateCrowd(elapsed);
+  updateCrowd(simElapsed);
   checkEndConditions();
 
   rig.update(dtSim, player, boosting);
