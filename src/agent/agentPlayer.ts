@@ -27,6 +27,8 @@ const DRIVE_KEYS = new Set([
 // external-driver hook (hookFn). A human driving key pauses the player seat.
 export class AgentPlayer {
   onHumanOverride: (() => void) | null = null;
+  onDriverError: ((carId: number, message: string) => void) | null = null;
+  onStaleSeats: (() => void) | null = null;
 
   private readonly adapter: AgentPlayerAdapter;
   private readonly capture: ObsCapture;
@@ -97,8 +99,9 @@ export class AgentPlayer {
     if (!this.seats.has(car.id) || this.paused.has(car.id)) return null;
     const action = this.oppCache.get(car.id);
     if (!action) return null;
-    const st = this.adapter.getCarStates().find((c) => c.id === car.id);
-    return canonicalToPlayerInput(action, st ? st.fwdSpeed : car.fwdSpeed);
+    // car.fwdSpeed is refreshed by applyDrive every step; reading it here
+    // avoids rebuilding the full car-state array on every hook call.
+    return canonicalToPlayerInput(action, car.fwdSpeed);
   };
 
   private keyHandler = (e: KeyboardEvent): void => {
@@ -133,14 +136,34 @@ export class AgentPlayer {
         raceTimer: clock.raceTimer,
         carsAlive: states.filter((c) => c.alive).length,
       };
+      if (this.seats.size > 0 && !states.some((s) => this.seats.has(s.id))) {
+        // Race restarted with fresh car ids while running: seated ids no
+        // longer exist. Drop them and stop instead of silently driving nobody.
+        this.seats.clear();
+        this.stop();
+        this.onStaleSeats?.();
+        return;
+      }
       for (const [carId, driver] of this.seats) {
         if (!this.running) return;
         if (this.paused.has(carId)) continue;
         const st = states.find((c) => c.id === carId);
-        if (!st || !st.alive) continue;
+        if (!st || !st.alive) {
+          if (carId !== pid) this.oppCache.delete(carId);
+          continue;
+        }
         const frame = driver.needsFrame ? this.capture.capture(carId, this.frameWidth, this.frameHeight, driver.view) : null;
         const obs = { carId, frame, vector: buildVector(states, carId, ctx), specVersion: 2 as const };
-        const action = await driver.decide(obs);
+        let action: CanonicalAction | null;
+        try {
+          action = await driver.decide(obs);
+        } catch (e) {
+          // A throwing driver (e.g. ONNX shape mismatch) must not latch its
+          // last action forever: clear the seat and surface the error.
+          this.setSeatDriver(carId, null);
+          this.onDriverError?.(carId, e instanceof Error ? e.message : String(e));
+          continue;
+        }
         if (!this.running || this.paused.has(carId)) continue;
         if (carId === pid) {
           this.adapter.setPlayerInput(action ? canonicalToPlayerInput(action, st.fwdSpeed) : null);

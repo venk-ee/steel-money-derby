@@ -11,7 +11,7 @@ import { updateCrowd } from './three/crowd';
 import { applyDrive, syncCarMesh, frontVector, resetCarUpright } from './physics/vehicles';
 import { updateDamageFx, updateDebrisInteractions, getRewardState } from './physics/damage';
 import { flushCollisionCapture, getCaptureRecords } from './physics/collisionCapture';
-import { updateAI } from './game/ai';
+import { updateAI, applyFlipDeath } from './game/ai';
 import { bindInput, readPlayerInput, resetInput, keys, setInputOverride } from './game/input';
 import type { PlayerInput, SteelMoneySnapshot } from './game/input';
 import { clamp, reseedRandom } from './core/utils';
@@ -31,7 +31,7 @@ let lastScene: THREE.Scene | null = null;
 initRace({ rig, resetInput });
 const leaveToGarage = () => { exitToGarage(); frameShowcase(camera, rig.controls); };
 wireGarageUI({
-  onStartDerby: () => startDerby(),
+  onStartDerby: () => { setTrainingPause(false); startDerby(); },
   onToggleSound: () => { ensureAudio(); setSound(!save.sound); },
   onExitToGarage: leaveToGarage,
 });
@@ -73,6 +73,11 @@ const STEP_DT = 1 / 60;
 // still steps via the accumulator / stepSim, but rendering, HUD DOM updates
 // and engine/skid audio updates are skipped.
 let headless = typeof location !== 'undefined' && new URLSearchParams(location.search).has('headless');
+// Training pause (agent page): while on, animate() does not step the sim, so
+// an external caller (Python/CDP) stepping via stepSim between separate calls
+// gets no uncommanded rAF steps. Set by the training adapter's reset, cleared
+// on live panel Start / garage Start. Defaults off: human play is unchanged.
+let trainingPause = false;
 let playerBoosting = false; // latest inp.boosting from readPlayerInput (snapshot observability)
 function r3(n: number): number { return Math.round(n * 1000) / 1000; }
 function panelDamageSnapshot(pd: PanelDamage | null): PanelDamage | null {
@@ -203,6 +208,7 @@ let episodeWarmed = false;
 let simElapsed = 0;
 function resetSimClock(): void { simElapsed = 0; }
 function resetEpisode(seed?: number) {
+  trainingPause = false;
   setInputOverride(null);
   exitToGarage();
   // Create the AudioContext (its noise-buffer fill draws ~2 s of Math.random)
@@ -233,13 +239,17 @@ function resetEpisode(seed?: number) {
 }
 const onAgentPage = typeof location !== 'undefined' && location.pathname.endsWith('agent.html');
 if (S.debug || headless || onAgentPage) {
-  window.__steelMoney = { S, renderer, startDerby, exitToGarage, crashRecords: getCaptureRecords, audioState: getAudioDebugState, snapshot, setInput, teleportPlayer, setTimeScale, reseed, resetEpisode, stepSim, setHeadless, resetSimClock };
+  window.__steelMoney = { S, renderer, startDerby: () => { trainingPause = false; startDerby(); }, exitToGarage, crashRecords: getCaptureRecords, audioState: getAudioDebugState, snapshot, setInput, teleportPlayer, setTimeScale, reseed, resetEpisode, stepSim, setHeadless, setTrainingPause, resetSimClock };
   ensureAudio(); // debug/headless only: start audio + sample loading at boot
 }
 
 const clock = new THREE.Clock();
 const _wv = new THREE.Vector3(), _fwd = new THREE.Vector3();
 let hudAcc = 0, miniAcc = 0, elapsed = 0, simAcc = 0;
+function setTrainingPause(on: boolean): void {
+  trainingPause = on;
+  if (on) simAcc = 0; // drop any partial-step remainder so resuming live play starts clean
+}
 
 // Advances the countdown/racing/finished simulation by exactly dtSim seconds
 // (callers always pass STEP_DT): countdown/race timers, player + AI drive,
@@ -279,7 +289,22 @@ function stepGame(dtSim: number): void {
   for (let i = 0; i < cars.length; i++) {
     if (cars[i] === player) continue;
     const ext = externalDriverHook ? externalDriverHook(cars[i]!) : null;
-    if (ext) applyDrive(cars[i]!, ext.throttle, ext.steer, ext.brake, ext.handbrake, ext.boosting);
+    if (ext) {
+      const car = cars[i]!;
+      // External (agent) seats get the same drive rules as the built-in AI /
+      // player paths: flipped cars die, boost needs forward throttle + charge
+      // and drains, and dead cars brake locked instead of coasting on a
+      // stale cached action. (Human play never installs a hook.)
+      if (!car.alive) {
+        applyDrive(car, 0, 0, true, false, false);
+      } else {
+        applyFlipDeath(car, dtSim);
+        let boosting = ext.boosting;
+        if (boosting && !(ext.throttle > 0 && car.boost > 1)) boosting = false;
+        if (boosting) car.boost = clamp(car.boost - dtSim * 38, 0, 100);
+        applyDrive(car, ext.throttle, ext.steer, ext.brake, ext.handbrake, boosting);
+      }
+    }
     else updateAI(cars[i]!, dtSim);
   }
 
@@ -331,8 +356,9 @@ function stepGame(dtSim: number): void {
 // calling stepGame(STEP_DT) in a loop, then returns snapshot(). Independent
 // of timeScale and of rAF: a whole call runs inside one synchronous JS turn,
 // so no rAF frame can interleave. In garage mode it is a no-op that returns
-// the current snapshot. The rAF loop still advances the sim between calls
-// (see README), so reproducible episodes run their stepping synchronously.
+// the current snapshot. The training adapter sets trainingPause on reset, so
+// the rAF loop does not advance the sim between external calls either;
+// live play clears the pause (panel Start / garage Start).
 function stepSim(seconds: number): SteelMoneySnapshot {
   if (S.world && (S.mode === 'countdown' || S.mode === 'racing' || S.mode === 'finished')) {
     const wanted = seconds > 0 ? Math.floor(seconds * 60) : 0;
@@ -364,16 +390,22 @@ function animate() {
   // low-fps behaviour, where world.step ran at most ceil(3*timeScale)
   // substeps per frame and the excess sim time was discarded. At 60 fps /
   // timeScale 1 this is exactly one stepGame(1/60) per frame, as before.
-  simAcc += dt;
-  const cap = Math.max(3, Math.ceil(3 * timeScale));
-  let steps = 0;
-  while (simAcc >= STEP_DT && steps < cap) {
-    stepGame(STEP_DT);
-    simAcc -= STEP_DT;
-    steps++;
+  if (trainingPause) {
+    // External training owns stepping (stepSim): discard wall time instead of
+    // injecting uncommanded steps between the caller's trainStep calls.
+    simAcc = 0;
+  } else {
+    simAcc += dt;
+    const cap = Math.max(3, Math.ceil(3 * timeScale));
+    let steps = 0;
+    while (simAcc >= STEP_DT && steps < cap) {
+      stepGame(STEP_DT);
+      simAcc -= STEP_DT;
+      steps++;
+    }
+    if (simAcc >= STEP_DT) simAcc = 0;
   }
-  if (simAcc >= STEP_DT) simAcc = 0;
-  if (!headless) {
+  if (!headless && !trainingPause) {
     if (lastScene !== arenaScene) { lastScene = arenaScene; post.setScene(arenaScene); }
     post.render(arenaScene, camera);
   }

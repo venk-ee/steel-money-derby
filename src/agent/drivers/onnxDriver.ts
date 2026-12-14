@@ -7,17 +7,18 @@ import type { InferenceSession, Tensor } from 'onnxruntime-web';
 
 type OrtModule = typeof import('onnxruntime-web');
 
-// Tied to the pinned npm dependency in package.json ("onnxruntime-web":
-// "1.31.1", exact — no caret): the WASM binaries below are served from the
-// matching-version CDN directory, so both must move together.
-const ORT_VERSION = '1.31.1';
-
 // ONNX driver (spec sections 6-7). The runtime is dynamic-imported here and
-// nowhere else, with its WASM binaries served from the matching-version
-// jsDelivr directory. One thread: no cross-origin isolation needed.
+// nowhere else. Its WASM binaries are self-hosted: the Vite plugin in
+// vite.config.ts copies them from the pinned onnxruntime-web package into
+// dist/ort/ at build time (and serves them in dev), so no CDN is involved
+// and the shipped version always matches package.json. One thread: no
+// cross-origin isolation needed.
 export class OnnxDriver implements Driver {
   readonly name = 'onnx';
-  readonly needsFrame = true;
+  // Vector-only manifests skip the (expensive) frame capture entirely.
+  get needsFrame(): boolean {
+    return this.manifest.inputs.image !== undefined;
+  }
   // Live inference must see the same view training uses (spec section 3):
   // the overhead 'top' capture, not the capture default ('chase').
   readonly view: CaptureView = 'top';
@@ -36,7 +37,9 @@ export class OnnxDriver implements Driver {
       throw new Error(`Unsupported manifest action.type "${manifest.action.type}"; only "continuous" is implemented.`);
     }
     const ort = await import('onnxruntime-web');
-    ort.env.wasm.wasmPaths = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
+    // Absolute URL: ORT dynamic-imports the .mjs glue by specifier, so a
+    // bare relative prefix fails to resolve.
+    ort.env.wasm.wasmPaths = new URL('ort/', document.baseURI).href;
     ort.env.wasm.numThreads = 1;
     if (this.session) {
       await this.session.release();
@@ -46,6 +49,16 @@ export class OnnxDriver implements Driver {
     this.ort = ort;
     this.session = session;
     this.manifest = manifest;
+    this.lastInferenceMs = 0;
+  }
+
+  async unload(): Promise<void> {
+    if (this.session) {
+      await this.session.release();
+      this.session = null;
+    }
+    this.ort = null;
+    this.manifest = cloneDefaultManifest();
     this.lastInferenceMs = 0;
   }
 
@@ -63,6 +76,12 @@ export class OnnxDriver implements Driver {
       if (!obs.frame) return null;
       const w = m.image.width;
       const h = m.image.height;
+      if (!Number.isInteger(w) || !Number.isInteger(h) || w < 32 || w > 320 || h < 32 || h > 320) {
+        throw new Error(`Manifest image size ${w}x${h} is outside the supported 32..320 range.`);
+      }
+      if (obs.frame.width !== w || obs.frame.height !== h) {
+        throw new Error(`Captured frame ${obs.frame.width}x${obs.frame.height} does not match manifest image ${w}x${h}.`);
+      }
       const pixels = w * h;
       const data = new Float32Array(3 * pixels);
       const src = obs.frame.data;
@@ -105,10 +124,12 @@ export class OnnxDriver implements Driver {
       return v !== undefined && Number.isFinite(v) ? v : 0;
     };
 
-    // Defaults by index, then recognized layout names override them.
-    let steer = at(0);
-    let throttle = at(1);
-    let boost = at(2);
+    // Recognized layout names fill their fields (missing fields stay 0, so a
+    // layout without 'boost' can never boost); only a layout with no
+    // recognized names at all falls back to positional steer/throttle/boost.
+    let steer = 0;
+    let throttle = 0;
+    let boost = 0;
     let handbrake = 0;
     let recognized = false;
     m.action.layout.forEach((field, i) => {

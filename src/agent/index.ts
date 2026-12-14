@@ -1,6 +1,9 @@
+// gameAdapter first: its module body installs the THREE loading-manager
+// callbacks loadsPending() relies on, before importing ../main starts the
+// arena/crowd GLB loads.
+import * as adapterModule from './gameAdapter';
 import '../main';
 import { setExternalDriverHook } from '../main';
-import * as adapterModule from './gameAdapter';
 import { OBS_SPEC_VERSION } from './vectorSpec';
 import { createObsCapture } from './obsCapture';
 import { registerTrainingApi } from './api/trainingApi';
@@ -32,6 +35,9 @@ async function loadModelFile(modelFile: File, manifestFile: File | null): Promis
       manifest = parseManifest(parsed);
     }
     if (manifest.specVersion !== OBS_SPEC_VERSION) {
+      // Drop any previously loaded model so it cannot keep driving under a
+      // manifest that was just refused.
+      await onnxDriver.unload();
       panel?.setStatus(
         `Spec version mismatch: manifest ${manifest.specVersion} vs page ${OBS_SPEC_VERSION}. Model not loaded.`,
       );
@@ -112,6 +118,7 @@ function handleStart(): void {
   // Human player + ONNX opponents). 'ai' simply leaves the built-in AI.
   const oppOk = !oppOn || assignOpponents(oppKind);
   if (!oppOn) clearOpponentSeats();
+  if (!oppOk) return; // e.g. ONNX opponents with no model loaded: stay stopped, status explains why
   agentPlayer.start();
   panel.setRunning(true);
   if (oppOk) {
@@ -138,6 +145,7 @@ function handlePlayerDriverChange(kind: string): void {
   const pid = adapterModule.playerId();
   if (pid === null) return;
   if (applyDriverToSeat(pid, kind, true)) {
+    panel.setOverridden(false);
     panel.setStatus(`Player driver: ${kind}.`);
   }
 }
@@ -145,6 +153,7 @@ function handlePlayerDriverChange(kind: string): void {
 function handleOpponentDriverChange(kind: string): void {
   if (!agentPlayer || !agentPlayer.isRunning() || !panel || !panel.opponentsEnabled()) return;
   if (assignOpponents(kind)) panel.setStatus(`Opponent drivers: ${kind}.`);
+  else clearOpponentSeats(); // refused (no model): don't leave the old driver latched
 }
 
 function handleOpponentsToggle(enabled: boolean): void {
@@ -174,6 +183,15 @@ if (!dbg || !dbg.renderer) {
   agentPlayer.onHumanOverride = () => {
     panel?.setOverridden(true);
     panel?.setStatus('Human override: player seat paused. Press Resume agent to hand control back.');
+  };
+  agentPlayer.onDriverError = (carId, message) => {
+    panel?.setInference(0);
+    panel?.setStatus(`Driver error (car ${carId}): ${message} Seat cleared — fix the model/manifest and press Start.`);
+  };
+  agentPlayer.onStaleSeats = () => {
+    panel?.setRunning(false);
+    panel?.setOverridden(false);
+    panel?.setStatus('Race restarted with new cars — agent stopped. Press Start to re-seat drivers.');
   };
 
   const record = dbg as unknown as Record<string, unknown>;
