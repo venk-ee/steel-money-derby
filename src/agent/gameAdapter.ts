@@ -165,6 +165,9 @@ export function setLiveSound(on?: boolean): void {
   const target = on !== undefined ? on : (liveSoundPref !== null ? liveSoundPref : S.save.sound);
   trainingMuted = false;
   setSound(target);
+  // Live play also ends external-training ownership of stepping.
+  const dbg = window.__steelMoney;
+  if (dbg && typeof dbg.setTrainingPause === 'function') dbg.setTrainingPause(false);
 }
 
 // Caller precondition (spec section 5): true while async loads that draw
@@ -172,17 +175,37 @@ export function setLiveSound(on?: boolean): void {
 // GLB/texture loads tracked by THREE's DefaultLoadingManager (crowd/arena
 // loaders use the default manager). Wait for false before the first
 // trainReset of an episode sequence driven with yields between steps.
+// NOTE: in three 0.160 the manager's loaded/total counters are closure
+// variables, not readable instance properties, so pending state is tracked
+// through its onStart/onProgress/onLoad callbacks instead (installed once,
+// at module load, before the arena/crowd loaders run).
+let threeLoadPending = false;
+let loadingHookInstalled = false;
+
+function ensureLoadingHook(): void {
+  if (loadingHookInstalled) return;
+  loadingHookInstalled = true;
+  const lm = THREE.DefaultLoadingManager as unknown as {
+    onStart?: (url: string, loaded: number, total: number) => void;
+    onProgress?: (url: string, loaded: number, total: number) => void;
+    onLoad?: () => void;
+    onError?: (url: string) => void;
+  };
+  const prevStart = lm.onStart;
+  const prevProgress = lm.onProgress;
+  const prevLoad = lm.onLoad;
+  const prevError = lm.onError;
+  lm.onStart = (url, loaded, total) => { threeLoadPending = loaded < total; prevStart?.(url, loaded, total); };
+  lm.onProgress = (url, loaded, total) => { threeLoadPending = loaded < total; prevProgress?.(url, loaded, total); };
+  lm.onLoad = () => { threeLoadPending = false; prevLoad?.(); };
+  lm.onError = (url) => { prevError?.(url); };
+}
+ensureLoadingHook();
+
 export function loadsPending(): boolean {
   const audio = getAudioDebugState();
   const samplesPending = audio ? audio.samplesPending : false;
-  const lm = THREE.DefaultLoadingManager as unknown as {
-    isLoading?: () => boolean;
-    itemsLoaded?: number;
-    itemsTotal?: number;
-  };
-  const threePending = typeof lm.isLoading === 'function' ? lm.isLoading() : false;
-  const countsPending = (lm.itemsLoaded ?? 0) < (lm.itemsTotal ?? 0);
-  return samplesPending || threePending || countsPending;
+  return samplesPending || threeLoadPending;
 }
 
 // Replicates the game's resetEpisode sequencing (main.ts) with one change:
@@ -224,6 +247,10 @@ export function resetTrainEpisode(seed?: number, opponents?: number): void {
   resetParticles();
   dbg.resetSimClock();
   dbg.startDerby();
+  // External stepping owns the sim from here: stop animate() from injecting
+  // steps between the caller's trainReset/trainStep calls (cleared on live
+  // panel Start via setLiveSound, or on a garage Start via startDerby).
+  if (typeof dbg.setTrainingPause === 'function') dbg.setTrainingPause(true);
   // AFTER startDerby (which re-applies setSound(save.sound)): mute training
   // audio so every play* early-returns before gate/rand draws (spec §5).
   muteTrainingAudio();

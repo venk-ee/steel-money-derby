@@ -185,14 +185,23 @@ Semantics:
   This is a dedicated training page; starting live agent play from the panel
   restores the sound preference in effect before training muted it
   (`adapter.setLiveSound()`), and the game page is never touched.
+- External stepping pause: `trainReset` sets a training pause in the game
+  loop (`setTrainingPause(true)` on the debug surface), so `animate()` does
+  not step the sim between separate external `trainStep` calls — a caller
+  driving the page over CDP/WebSocket with yields between calls stays
+  deterministic, not just fully synchronous in-page loops. Live panel Start
+  (`setLiveSound`) and garage Start clear the pause.
 - Loads precondition: before the first `trainReset` of a sequence whose
   steps are driven with yields between calls (separate evaluates, rAF-paced
   loops), wait until `agentTest.loadsPending()` returns `false`. It reports
   pending audio-sample decoding (`samplesPending`) and outstanding
-  `THREE.DefaultLoadingManager` loads (GLB/texture `onLoad` object creation
-  draws `Math.random` whenever loads finish). Fully synchronous stepping
-  cannot interleave those callbacks mid-episode, but the wait is cheap
-  belt-and-braces and is required whenever the caller yields.
+  `THREE.DefaultLoadingManager` loads, tracked via the manager's
+  `onStart`/`onProgress`/`onLoad` callbacks (the loaded/total counters are
+  closure-private in three 0.160, not readable properties; GLB/texture
+  `onLoad` object creation draws `Math.random` whenever loads finish).
+  Fully synchronous stepping cannot interleave those callbacks mid-episode,
+  but the wait is cheap belt-and-braces and is required whenever the caller
+  yields.
 - Episode hygiene also clears the cross-episode particle/debris pools and
   restarts the sim-locked FX clock at every reset (adapter calls
   `resetParticles()` and the debug `resetSimClock()` before `startDerby`):
@@ -255,10 +264,13 @@ interface Driver {
   throttle, boost.
 - Runtime: `onnxruntime-web` pinned exactly (`1.31.1`, no caret, in
   `package.json` and the lockfile), dynamic-imported only inside
-  `OnnxDriver.load`, WASM execution provider, `wasmPaths` = the
-  matching-version (`ORT_VERSION = '1.31.1'`, tied to the npm pin) jsDelivr
-  CDN directory (configurable), `numThreads: 1` (no cross-origin-isolation
-  requirement). Session creation is async; the panel reports load errors and
+  `OnnxDriver.load`, WASM execution provider, `wasmPaths` = the absolute
+  `ort/` URL under the page — self-hosted: a Vite plugin (`ortSelfHostPlugin` in `vite.config.ts`)
+  copies the jsep glue + binary from the pinned package into `dist/ort/`
+  at build time and serves the same directory in dev, so no CDN fetch is
+  involved and the shipped version always matches the npm pin,
+  `numThreads: 1` (no cross-origin-isolation requirement). Session creation
+  is async; the panel reports load errors and
   last inference time (in its own readout element, never overwriting the
   status line). `OnnxDriver.load` rejects a manifest whose `action.type` is
   present and not `"continuous"`.

@@ -78,12 +78,15 @@ export function parseManifest(input: unknown): AgentManifest {
     if (!isRecord(input.image)) throw new Error('manifest field "image" must be an object');
     const width = optNumber(input.image.width, 'image.width');
     const height = optNumber(input.image.height, 'image.height');
+    // Must match the capture clamp (obsCapture clampSize: 32..320): the ONNX
+    // driver sizes its tensor from these values but the frame arrives at the
+    // clamped size, so anything outside that range would scramble strides.
     if (width !== undefined) {
-      if (width <= 0) throw new Error('manifest field "image.width" must be positive');
+      if (!Number.isInteger(width) || width < 32 || width > 320) throw new Error('manifest field "image.width" must be an integer between 32 and 320');
       m.image.width = width;
     }
     if (height !== undefined) {
-      if (height <= 0) throw new Error('manifest field "image.height" must be positive');
+      if (!Number.isInteger(height) || height < 32 || height > 320) throw new Error('manifest field "image.height" must be an integer between 32 and 320');
       m.image.height = height;
     }
     const mean = optVec3(input.image.mean, 'image.mean');

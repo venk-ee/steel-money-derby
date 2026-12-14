@@ -66,12 +66,8 @@ export function updateAI(car: Car,dt: number): void {
   if(car.aiTimer<=0||!car.aiTarget||!car.aiTarget.alive){ car.aiTarget=pickAITarget(car); car.aiTimer=car.personality==='aggressor'?rand(.35,.9):rand(.7,1.8); }
   const t=car.aiTarget;
   const up=_upVec(car);
-  // Flipped = disabled: up.y<.25 sustained >2.5 sim-s kills the car. No scripted
-  // uprighting for AI (real physics only — flipping is a terminal outcome, and an
-  // RL agent never sees a hidden teleport). stuckT resets so each flip episode
-  // starts a fresh timer. Player R-key reset in main.ts is unaffected (explicit human action).
-  if(up.y<.25){ car.stuckT+=dt; if(car.stuckT>2.5){ killCar(car,null); } }
-  else car.stuckT=0;
+  // Flipped = disabled (see applyFlipDeath). `up` is still used below for steering.
+  applyFlipDeath(car,dt,up);
   const pos=car.group.position;
   if(!t){
     _desired.set(0,0,0);
@@ -355,6 +351,17 @@ export function updateAI(car: Car,dt: number): void {
     steer=car._steerSm;
   }
   applyDrive(car,throttle,steer,false,false,boosting);
+}
+// Flipped = disabled: up.y<.25 sustained >2.5 sim-s kills the car. No scripted
+// uprighting (real physics only — flipping is a terminal outcome, and an RL
+// agent never sees a hidden teleport). stuckT resets so each flip episode
+// starts a fresh timer. Player R-key reset in main.ts is unaffected (explicit
+// human action). Shared with the external-driver hook path in main.ts so
+// agent-driven opponents die flipped just like built-in AI.
+export function applyFlipDeath(car: Car, dt: number, up?: THREE.Vector3): void {
+  const u = up ?? _upVec(car);
+  if (u.y < .25) { car.stuckT += dt; if (car.stuckT > 2.5) killCar(car, null); }
+  else car.stuckT = 0;
 }
 const _tmpUp=new THREE.Vector3();
 function _upVec(car: Car): THREE.Vector3 { _tmpUp.set(0,1,0).applyQuaternion(car.group.quaternion); return _tmpUp; }

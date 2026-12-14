@@ -35,6 +35,13 @@ export function createObsCapture(deps: { renderer: THREE.WebGLRenderer; adapter:
   // freshly seeded episode stream mid-episode.
   const rt = new THREE.WebGLRenderTarget(DEFAULT_FRAME_W, DEFAULT_FRAME_H);
   rt.texture.colorSpace = THREE.SRGBColorSpace;
+  // Reused readback scratch (the returned RGB data stays freshly allocated
+  // per capture so callers can hold onto frames).
+  let scratchRgba = new Uint8Array(DEFAULT_FRAME_W * DEFAULT_FRAME_H * 4);
+  // Shadow map is refreshed on the first capture and then by the regular
+  // human render (shadowMap.autoUpdate restored around captures), instead
+  // of a 2048x2048 shadow pass inside every single capture.
+  let shadowPrimed = false;
   // One throwaway render now: shadow targets and shader programs are created
   // lazily on first render, and their creation draws from Math.random, which
   // would otherwise shift a freshly seeded episode's stream (episode 1 only).
@@ -83,10 +90,19 @@ export function createObsCapture(deps: { renderer: THREE.WebGLRenderer; adapter:
       }
 
       renderer.setRenderTarget(rt);
-      adapter.withFeelZeroed(() => renderer.render(arenaScene, camera));
-      const rgba = new Uint8Array(w * h * 4);
-      renderer.readRenderTargetPixels(rt, 0, 0, w, h, rgba);
+      const prevShadowAuto = renderer.shadowMap.autoUpdate;
+      renderer.shadowMap.autoUpdate = false;
+      if (!shadowPrimed) renderer.shadowMap.needsUpdate = true;
+      try {
+        adapter.withFeelZeroed(() => renderer.render(arenaScene, camera));
+      } finally {
+        renderer.shadowMap.autoUpdate = prevShadowAuto;
+        shadowPrimed = true;
+      }
+      if (scratchRgba.length !== w * h * 4) scratchRgba = new Uint8Array(w * h * 4);
+      renderer.readRenderTargetPixels(rt, 0, 0, w, h, scratchRgba);
       renderer.setRenderTarget(null);
+      const rgba = scratchRgba;
 
       // readRenderTargetPixels is bottom-row first; flip and strip alpha.
       const data = new Uint8Array(w * h * 3);
